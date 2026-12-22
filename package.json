@@ -1,0 +1,17 @@
+{
+  "name": "live-vfx",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Phone-first YouTube live streaming with canvas effects",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "socket.io": "^4.8.1"
+  }
+}
