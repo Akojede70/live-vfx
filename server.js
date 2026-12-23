@@ -2,6 +2,7 @@ const express = require("express");
 const http = require("node:http");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { randomBytes, timingSafeEqual } = require("node:crypto");
 const { Server } = require("socket.io");
 
 const app = express();
@@ -11,13 +12,197 @@ const io = new Server(server, {
 });
 const port = Number(process.env.PORT) || 3000;
 const publicDirectory = path.join(__dirname, "public");
+const appPassword = process.env.APP_PASSWORD || "";
 let activeStream = null;
+let chatState = null;
+let settings = {
+  enabled: { confetti: true, fire: true, hearts: true, snow: true, boom: true, shake: true },
+  globalCooldown: 3,
+  viewerCooldown: 15,
+  superChatEffect: "boom",
+};
+let globalEffectAt = 0;
+const viewerEffectAt = new Map();
+const sessions = new Map();
+
+function isAuthorized(socket) {
+  if (!appPassword || !socket.data.sessionToken) return false;
+  const expiresAt = sessions.get(socket.data.sessionToken);
+  if (expiresAt && expiresAt > Date.now()) return true;
+  sessions.delete(socket.data.sessionToken);
+  return false;
+}
+
+function videoIdFromUrl(input) {
+  let url;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (!["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(url.hostname)) return null;
+  const videoId = url.hostname === "youtu.be"
+    ? url.pathname.slice(1).split("/")[0]
+    : url.searchParams.get("v") || url.pathname.match(/^\/(?:live|shorts|embed)\/([^/]+)/)?.[1];
+  return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
+}
+
+function publishActivity(message) {
+  io.emit("activity", { message, time: Date.now() });
+}
+
+function triggerEffect(effect, { name = "Test", superChat = false } = {}) {
+  if (!settings.enabled[effect]) return false;
+  io.emit("effect:play", { effect, name, superChat });
+  publishActivity(`${name} triggered ${effect}${superChat ? " (Super Chat)" : ""}`);
+  return true;
+}
+
+function updateSettings(input = {}) {
+  const effects = Object.keys(settings.enabled);
+  const enabled = Object.fromEntries(effects.map((effect) => [
+    effect,
+    typeof input.enabled?.[effect] === "boolean" ? input.enabled[effect] : settings.enabled[effect],
+  ]));
+  const cooldown = (value, previous) => Number.isInteger(value) && value >= 0 && value <= 3600 ? value : previous;
+  const superChatEffect = effects.includes(input.superChatEffect) ? input.superChatEffect : settings.superChatEffect;
+  settings = {
+    enabled,
+    globalCooldown: cooldown(input.globalCooldown, settings.globalCooldown),
+    viewerCooldown: cooldown(input.viewerCooldown, settings.viewerCooldown),
+    superChatEffect,
+  };
+  return settings;
+}
+
+async function youtubeGet(endpoint, parameters) {
+  const url = new URL(`https://www.googleapis.com/youtube/v3/${endpoint}`);
+  for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, String(value));
+  const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error?.message || `YouTube API returned ${response.status}`);
+  return result;
+}
+
+function processChatMessage(message) {
+  if (!chatState) return;
+  const snippet = message.snippet || {};
+  const author = message.authorDetails || {};
+  const name = String(author.displayName || "A viewer").slice(0, 60);
+  const viewerId = String(author.channelId || name);
+  const superChat = snippet.type === "superChatEvent" && Boolean(snippet.superChatDetails);
+  const command = snippet.textMessageDetails?.messageText?.trim().toLowerCase()
+    .match(/^!(confetti|fire|hearts|snow|boom|shake)$/)?.[1];
+
+  if (superChat) {
+    const effect = command || settings.superChatEffect;
+    if (settings.enabled[effect]) triggerEffect(effect, { name, superChat: true });
+    return;
+  }
+  if (!command || !settings.enabled[command]) return;
+
+  const now = Date.now();
+  const viewerLastEffect = viewerEffectAt.get(viewerId) || 0;
+  if (
+    now - globalEffectAt < settings.globalCooldown * 1000 ||
+    now - viewerLastEffect < settings.viewerCooldown * 1000
+  ) return;
+  globalEffectAt = now;
+  viewerEffectAt.set(viewerId, now);
+  triggerEffect(command, { name });
+  if (viewerEffectAt.size > 2000) {
+    const cutoff = now - Math.max(settings.viewerCooldown * 1000, 60000);
+    for (const [id, timestamp] of viewerEffectAt) if (timestamp < cutoff) viewerEffectAt.delete(id);
+  }
+}
+
+function chatStatus(status, message = "") {
+  chatState?.owner.emit("chat:status", { status, message });
+}
+
+function stopChat(owner) {
+  if (!chatState || (owner && chatState.owner !== owner)) return;
+  clearTimeout(chatState.timer);
+  chatState.stopped = true;
+  chatState = null;
+  io.emit("chat:status", { status: "disconnected", message: "Chat disconnected." });
+}
+
+async function pollChat(state, pageToken) {
+  if (chatState !== state || state.stopped) return;
+  try {
+    const result = await youtubeGet("liveChat/messages", {
+      part: "snippet,authorDetails",
+      liveChatId: state.liveChatId,
+      key: state.apiKey,
+      pageToken,
+    });
+    if (!state.skipFirstPage) {
+      state.skipFirstPage = true;
+      chatStatus("connected", "Connected. Skipped messages already in chat.");
+    } else {
+      for (const message of result.items || []) processChatMessage(message);
+      chatStatus("connected", "Connected to live chat.");
+    }
+    state.pageToken = result.nextPageToken || state.pageToken;
+    const interval = Math.min(Math.max(Number(result.pollingIntervalMillis) || 5000, 1000), 30000);
+    state.timer = setTimeout(() => pollChat(state, state.pageToken), interval);
+  } catch (error) {
+    chatStatus("error", `YouTube chat error: ${error.message}`);
+    state.timer = setTimeout(() => pollChat(state, state.pageToken), 10000);
+  }
+}
+
+function startChat(socket, { apiKey, streamUrl } = {}, acknowledge = () => {}) {
+  if (!isAuthorized(socket)) {
+    acknowledge({ ok: false, error: "Sign in before connecting chat." });
+    return;
+  }
+  const videoId = typeof streamUrl === "string" ? videoIdFromUrl(streamUrl.trim()) : null;
+  if (typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 200 || !videoId) {
+    acknowledge({ ok: false, error: "Enter a YouTube API key and a valid YouTube stream URL." });
+    return;
+  }
+  if (chatState && chatState.owner !== socket) {
+    acknowledge({ ok: false, error: "Chat is already connected from another dashboard." });
+    return;
+  }
+  stopChat();
+  const state = {
+    owner: socket,
+    apiKey,
+    videoId,
+    liveChatId: null,
+    pageToken: "",
+    skipFirstPage: false,
+    stopped: false,
+    timer: null,
+  };
+  chatState = state;
+  acknowledge({ ok: true });
+  chatStatus("connecting", "Finding the active live chat…");
+  youtubeGet("videos", { part: "liveStreamingDetails", id: videoId, key: apiKey })
+    .then((result) => {
+      if (chatState !== state) return;
+      const liveChatId = result.items?.[0]?.liveStreamingDetails?.activeLiveChatId;
+      if (!liveChatId) throw new Error("No active live chat found. Start the stream and try again.");
+      state.liveChatId = liveChatId;
+      return pollChat(state, "");
+    })
+    .catch((error) => {
+      if (chatState === state) chatStatus("error", `Could not connect to YouTube: ${error.message}`);
+    });
+}
 
 app.get("/", (_request, response) => response.redirect("/studio"));
 app.get("/healthz", (_request, response) => response.json({ status: "ok" }));
 app.get("/studio", (_request, response) => {
   response.set("Cache-Control", "no-store");
   response.sendFile(path.join(publicDirectory, "studio.html"));
+});
+app.get("/dashboard", (_request, response) => {
+  response.set("Cache-Control", "no-store");
+  response.sendFile(path.join(publicDirectory, "dashboard.html"));
 });
 app.use(express.static(publicDirectory, { maxAge: 0 }));
 
@@ -37,7 +222,77 @@ function finishStream(stream, terminate = false) {
 }
 
 io.on("connection", (socket) => {
+  const sessionToken = socket.handshake.auth?.token;
+  if (typeof sessionToken === "string" && sessions.has(sessionToken)) {
+    socket.data.sessionToken = sessionToken;
+  }
+  socket.emit("auth:state", {
+    required: true,
+    authenticated: isAuthorized(socket),
+    configured: Boolean(appPassword),
+  });
+
+  socket.on("auth:login", (password, acknowledge = () => {}) => {
+    const supplied = Buffer.from(typeof password === "string" ? password : "");
+    const expected = Buffer.from(appPassword);
+    if (!appPassword || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      acknowledge({
+        ok: false,
+        error: appPassword ? "Incorrect dashboard password." : "Set APP_PASSWORD in Render environment variables first.",
+      });
+      return;
+    }
+    const token = randomBytes(32).toString("hex");
+    for (const [existingToken, expiresAt] of sessions) {
+      if (expiresAt <= Date.now()) sessions.delete(existingToken);
+    }
+    sessions.set(token, Date.now() + 12 * 60 * 60 * 1000);
+    socket.data.sessionToken = token;
+    acknowledge({ ok: true, token });
+    socket.emit("auth:state", { required: true, authenticated: true, configured: true });
+  });
+
+  socket.on("settings:update", (input, acknowledge = () => {}) => {
+    if (!isAuthorized(socket)) {
+      acknowledge({ ok: false, error: "Sign in to change settings." });
+      return;
+    }
+    const updated = updateSettings(input);
+    io.emit("settings:updated", updated);
+    acknowledge({ ok: true, settings: updated });
+  });
+
+  socket.on("effect:test", (effect, acknowledge = () => {}) => {
+    if (!isAuthorized(socket)) {
+      acknowledge({ ok: false, error: "Sign in to test effects." });
+      return;
+    }
+    if (!Object.hasOwn(settings.enabled, effect)) {
+      acknowledge({ ok: false, error: "Unknown effect." });
+      return;
+    }
+    if (!triggerEffect(effect)) {
+      acknowledge({ ok: false, error: "This effect is disabled in settings." });
+      return;
+    }
+    acknowledge({ ok: true });
+  });
+
+  socket.on("chat:start", (config, acknowledge) => startChat(socket, config, acknowledge));
+  socket.on("chat:stop", () => {
+    if (isAuthorized(socket)) stopChat(socket);
+  });
+  socket.on("studio:ready", () => {
+    if (!isAuthorized(socket)) return;
+    socket.emit("settings:updated", settings);
+    socket.emit("stream:status", { status: activeStream ? "live" : "offline" });
+  });
+
   socket.on("stream:start", ({ streamKey } = {}, acknowledge = () => {}) => {
+    if (!isAuthorized(socket)) {
+      acknowledge({ ok: false, error: "Sign in before starting a stream." });
+      return;
+    }
     if (activeStream) {
       acknowledge({ ok: false, error: "A stream is already running." });
       return;
@@ -84,12 +339,12 @@ io.on("connection", (socket) => {
 
     child.once("spawn", () => {
       acknowledge({ ok: true });
-      socket.emit("stream:status", { status: "live" });
+      io.emit("stream:status", { status: "live" });
     });
 
     child.once("error", () => {
       if (activeStream === stream) activeStream = null;
-      socket.emit("stream:status", {
+      io.emit("stream:status", {
         status: "error",
         message: "Could not start FFmpeg. Check the server deployment.",
       });
@@ -99,10 +354,12 @@ io.on("connection", (socket) => {
     child.once("close", () => {
       if (activeStream === stream) activeStream = null;
       if (!stream.stopping) {
-        socket.emit("stream:status", {
+        io.emit("stream:status", {
           status: "error",
           message: "The FFmpeg relay stopped unexpectedly.",
         });
+      } else {
+        io.emit("stream:status", { status: "offline" });
       }
     });
   });
@@ -110,6 +367,7 @@ io.on("connection", (socket) => {
   socket.on("stream:chunk", (chunk, acknowledge = () => {}) => {
     const stream = activeStream;
     if (
+      !isAuthorized(socket) ||
       !stream ||
       stream.owner !== socket ||
       stream.stopping ||
@@ -140,9 +398,11 @@ io.on("connection", (socket) => {
 
   socket.on("disconnect", () => {
     if (activeStream?.owner === socket) finishStream(activeStream, true);
+    stopChat(socket);
   });
 });
 
 server.listen(port, "0.0.0.0", () => {
   console.log(`Live VFX listening on port ${port}`);
+  if (!appPassword) console.warn("APP_PASSWORD is unset; dashboard and stream controls are disabled.");
 });

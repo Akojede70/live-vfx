@@ -69,6 +69,10 @@
       button:disabled { opacity: 0.55; }
       #status { min-height: 1.5em; margin: 0; color: #bfdbfe; }
       .note { font-size: 0.9rem; }
+      .auth { padding: 14px; background: #1e293b; border-radius: 12px; }
+      .auth[hidden] { display: none; }
+      .auth-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+      a { color: #93c5fd; }
     </style>
   </head>
   <body>
@@ -81,6 +85,16 @@
     </div>
 
     <div class="controls">
+      <div id="auth" class="auth">
+        <label>
+          Studio password
+          <input id="app-password" type="password" autocomplete="current-password">
+        </label>
+        <div class="buttons">
+          <button id="login" type="button">Unlock studio</button>
+          <a href="/dashboard">Open dashboard</a>
+        </div>
+      </div>
       <label>
         YouTube stream key
         <input id="stream-key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false">
@@ -101,10 +115,12 @@
       const canvas = document.querySelector("#output");
       const context = canvas.getContext("2d");
       const keyInput = document.querySelector("#stream-key");
+      const authPanel = document.querySelector("#auth");
+      const passwordInput = document.querySelector("#app-password");
       const goLiveButton = document.querySelector("#go-live");
       const stopButton = document.querySelector("#stop-live");
       const status = document.querySelector("#status");
-      const socket = io();
+      const socket = io({ auth: { token: localStorage.getItem("live-vfx-session") || "" } });
 
       let microphoneCamera;
       let cameraFacing = "environment";
@@ -115,6 +131,13 @@
       let sendingChunks = 0;
       let stopRequested = false;
       let recorderStopped = false;
+      let authorized = false;
+      let shakeUntil = 0;
+      let flashUntil = 0;
+      let flashStrength = 0;
+      let currentBanner = "";
+      let currentEffect = "";
+      let currentSuperChat = false;
 
       function setStatus(message) {
         status.textContent = message;
@@ -136,7 +159,7 @@
           });
           camera.srcObject = microphoneCamera;
           await camera.play();
-          goLiveButton.disabled = false;
+          goLiveButton.disabled = !authorized;
           setStatus("Camera and microphone ready.");
         } catch (error) {
           goLiveButton.disabled = true;
@@ -144,50 +167,95 @@
         }
       }
 
-      function spawnConfetti() {
-        const colors = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#c084fc"];
-        for (let index = 0; index < 90; index += 1) {
-          particles.push({
-            x: Math.random() * canvas.width,
-            y: -Math.random() * canvas.height * 0.6,
-            vx: (Math.random() - 0.5) * 5,
-            vy: 2 + Math.random() * 5,
-            size: 6 + Math.random() * 9,
-            rotation: Math.random() * Math.PI,
-            spin: (Math.random() - 0.5) * 0.18,
-            color: colors[index % colors.length],
-          });
+      function playEffect({ effect, name = "Viewer", superChat = false }) {
+        const now = performance.now();
+        const amount = superChat ? 150 : 75;
+        const colors = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#c084fc", "#fb923c"];
+        currentEffect = effect;
+        currentBanner = `${name} sent ${effect} ${({ fire: "🔥", hearts: "💖", snow: "❄️", boom: "💥", confetti: "🎉", shake: "📳" })[effect] || ""}`;
+        currentSuperChat = superChat;
+        bannerUntil = now + 2800;
+
+        if (effect === "shake" || effect === "boom") shakeUntil = now + (superChat ? 1000 : 500);
+        if (effect === "boom") {
+          flashUntil = now + 280;
+          flashStrength = superChat ? 0.8 : 0.55;
         }
-        bannerUntil = performance.now() + 2200;
+
+        for (let index = 0; index < amount; index += 1) {
+          const x = effect === "fire" ? Math.random() * canvas.width : canvas.width * (0.25 + Math.random() * 0.5);
+          const y = effect === "snow" ? -Math.random() * canvas.height : canvas.height * (0.48 + Math.random() * 0.5);
+          const particle = {
+            kind: effect,
+            x,
+            y,
+            vx: (Math.random() - 0.5) * (effect === "boom" ? 20 : 5),
+            vy: effect === "snow" ? 1 + Math.random() * 3 : effect === "fire" || effect === "hearts" ? -(1 + Math.random() * 4) : (Math.random() - 0.5) * 18,
+            size: (effect === "boom" ? 9 : 5) + Math.random() * (superChat ? 20 : 12),
+            life: 75 + Math.random() * 90,
+            rotation: Math.random() * Math.PI,
+            spin: (Math.random() - 0.5) * 0.14,
+            color: effect === "fire" ? ["#ef4444", "#f97316", "#facc15"][index % 3] : colors[index % colors.length],
+          };
+          if (effect === "confetti") {
+            particle.x = Math.random() * canvas.width;
+            particle.y = -Math.random() * canvas.height * 0.6;
+            particle.vy = 2 + Math.random() * 5;
+          }
+          particles.push(particle);
+        }
+        if (particles.length > 600) particles.splice(0, particles.length - 600);
       }
 
       function drawFrame(now) {
+        const shake = now < shakeUntil ? 8 * Math.sin(now / 18) : 0;
         if (camera.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
           const scale = Math.max(canvas.width / camera.videoWidth, canvas.height / camera.videoHeight);
           const width = camera.videoWidth * scale;
           const height = camera.videoHeight * scale;
-          context.drawImage(camera, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+          context.drawImage(camera, (canvas.width - width) / 2 + shake, (canvas.height - height) / 2, width, height);
         }
 
-        particles = particles.filter((particle) => particle.y < canvas.height + 30);
+        particles = particles.filter((particle) => particle.life > 0 && particle.y < canvas.height + 40);
         for (const particle of particles) {
           particle.x += particle.vx;
           particle.y += particle.vy;
           particle.rotation += particle.spin;
+          particle.life -= 1;
           context.save();
           context.translate(particle.x, particle.y);
           context.rotate(particle.rotation);
-          context.fillStyle = particle.color;
-          context.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 0.65);
+          if (particle.kind === "hearts") {
+            context.font = `${particle.size * 1.8}px sans-serif`;
+            context.fillText("💖", 0, 0);
+          } else {
+            context.globalAlpha = Math.min(1, particle.life / 18);
+            context.fillStyle = particle.color;
+            if (particle.kind === "snow") {
+              context.beginPath();
+              context.arc(0, 0, particle.size, 0, Math.PI * 2);
+              context.fill();
+            } else if (particle.kind === "fire") {
+              context.beginPath();
+              context.arc(0, 0, particle.size, 0, Math.PI * 2);
+              context.fill();
+            } else {
+              context.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 0.65);
+            }
+          }
           context.restore();
         }
 
         if (now < bannerUntil) {
-          context.fillStyle = "rgba(15, 23, 42, .78)";
-          context.fillRect(0, 0, canvas.width, 76);
+          context.fillStyle = currentSuperChat ? "rgba(124, 45, 18, .9)" : "rgba(15, 23, 42, .78)";
+          context.fillRect(0, 0, canvas.width, currentSuperChat ? 100 : 76);
           context.fillStyle = "#fff";
-          context.font = "bold 34px system-ui, sans-serif";
-          context.fillText("Test effect 🎉", 28, 50);
+          context.font = `bold ${currentSuperChat ? 38 : 34}px system-ui, sans-serif`;
+          context.fillText(currentBanner, 28, currentSuperChat ? 64 : 50, canvas.width - 56);
+        }
+        if (now < flashUntil) {
+          context.fillStyle = `rgba(255,255,255,${flashStrength * (1 - (now - (flashUntil - 280)) / 280)})`;
+          context.fillRect(0, 0, canvas.width, canvas.height);
         }
         requestAnimationFrame(drawFrame);
       }
@@ -218,6 +286,10 @@
       }
 
       async function beginLive() {
+        if (!authorized) {
+          setStatus("Unlock the studio with your APP_PASSWORD first.");
+          return;
+        }
         const streamKey = keyInput.value.trim();
         if (!/^[A-Za-z0-9_-]{10,128}$/.test(streamKey)) {
           setStatus("Enter a valid YouTube stream key.");
@@ -309,12 +381,40 @@
         cameraFacing = cameraFacing === "environment" ? "user" : "environment";
         await startCamera();
       });
-      document.querySelector("#test-effect").addEventListener("click", spawnConfetti);
+      document.querySelector("#test-effect").addEventListener("click", () => playEffect({ effect: "confetti", name: "Test" }));
       goLiveButton.addEventListener("click", beginLive);
       stopButton.addEventListener("click", endLive);
+      document.querySelector("#login").addEventListener("click", () => {
+        socket.emit("auth:login", passwordInput.value, (result) => {
+          if (!result?.ok) {
+            setStatus(result?.error || "Could not unlock studio.");
+            return;
+          }
+          localStorage.setItem("live-vfx-session", result.token);
+          socket.auth = { token: result.token };
+          socket.disconnect().connect();
+          passwordInput.value = "";
+        });
+      });
 
-      socket.on("connect", () => setStatus("Connected. Starting camera…"));
+      socket.on("connect", () => {
+        if (authorized) setStatus("Connected. Starting camera…");
+      });
       socket.on("connect_error", () => setStatus("Server connection failed. Check the page and network."));
+      socket.on("auth:state", (state) => {
+        authorized = state.authenticated;
+        authPanel.hidden = authorized;
+        goLiveButton.disabled = !authorized || !microphoneCamera;
+        if (microphoneCamera && authorized) {
+          document.querySelector("#switch-camera").disabled = false;
+        }
+        if (!state.configured) setStatus("Set APP_PASSWORD in Render environment variables to enable studio controls.");
+        else if (authorized) {
+          socket.emit("studio:ready");
+          setStatus("Studio unlocked.");
+        } else setStatus("Enter the APP_PASSWORD configured in Render.");
+      });
+      socket.on("effect:play", playEffect);
       socket.on("stream:status", (update) => {
         if (update.status === "error") {
           if (recorder?.state === "recording") recorder.stop();
