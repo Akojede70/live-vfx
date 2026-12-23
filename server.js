@@ -59,6 +59,7 @@ function triggerEffect(effect, { name = "Test", superChat = false } = {}) {
 }
 
 function updateSettings(input = {}) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return settings;
   const effects = Object.keys(settings.enabled);
   const enabled = Object.fromEntries(effects.map((effect) => [
     effect,
@@ -80,7 +81,16 @@ async function youtubeGet(endpoint, parameters) {
   for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, String(value));
   const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message || `YouTube API returned ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(result.error?.message || `YouTube API returned ${response.status}`);
+    error.status = response.status;
+    error.reason = result.error?.errors?.[0]?.reason || "";
+    const retryAfter = response.headers.get("retry-after");
+    error.retryAfterMillis = retryAfter
+      ? Math.max(0, Number(retryAfter) * 1000 || Date.parse(retryAfter) - Date.now())
+      : 0;
+    throw error;
+  }
   return result;
 }
 
@@ -144,20 +154,37 @@ async function pollChat(state, pageToken) {
       for (const message of result.items || []) processChatMessage(message);
       chatStatus("connected", "Connected to live chat.");
     }
+    state.failures = 0;
     state.pageToken = result.nextPageToken || state.pageToken;
-    const interval = Math.min(Math.max(Number(result.pollingIntervalMillis) || 5000, 1000), 30000);
+    const interval = Math.min(Math.max(Number(result.pollingIntervalMillis) || 5000, 1000), 120000);
     state.timer = setTimeout(() => pollChat(state, state.pageToken), interval);
   } catch (error) {
+    if (chatState !== state || state.stopped) return;
     chatStatus("error", `YouTube chat error: ${error.message}`);
-    state.timer = setTimeout(() => pollChat(state, state.pageToken), 10000);
+    if (["keyInvalid", "accessNotConfigured", "quotaExceeded", "liveChatNotFound", "liveChatEnded"].includes(error.reason)) {
+      state.stopped = true;
+      chatState = null;
+      state.owner.emit("chat:status", {
+        status: "error",
+        message: `Chat disconnected: ${error.message}`,
+      });
+      return;
+    }
+    state.failures += 1;
+    const backoff = Math.min(5000 * (2 ** Math.min(state.failures, 4)), 60000);
+    const delay = Math.max(error.retryAfterMillis || 0, backoff);
+    state.timer = setTimeout(() => pollChat(state, state.pageToken), delay);
   }
 }
 
-function startChat(socket, { apiKey, streamUrl } = {}, acknowledge = () => {}) {
+function startChat(socket, input = {}, acknowledge = () => {}) {
   if (!isAuthorized(socket)) {
     acknowledge({ ok: false, error: "Sign in before connecting chat." });
     return;
   }
+  const { apiKey, streamUrl } = input && typeof input === "object" && !Array.isArray(input)
+    ? input
+    : {};
   const videoId = typeof streamUrl === "string" ? videoIdFromUrl(streamUrl.trim()) : null;
   if (typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 200 || !videoId) {
     acknowledge({ ok: false, error: "Enter a YouTube API key and a valid YouTube stream URL." });
@@ -175,6 +202,7 @@ function startChat(socket, { apiKey, streamUrl } = {}, acknowledge = () => {}) {
     liveChatId: null,
     pageToken: "",
     skipFirstPage: false,
+    failures: 0,
     stopped: false,
     timer: null,
   };
@@ -257,6 +285,10 @@ io.on("connection", (socket) => {
       acknowledge({ ok: false, error: "Sign in to change settings." });
       return;
     }
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      acknowledge({ ok: false, error: "Invalid settings payload." });
+      return;
+    }
     const updated = updateSettings(input);
     io.emit("settings:updated", updated);
     acknowledge({ ok: true, settings: updated });
@@ -288,7 +320,7 @@ io.on("connection", (socket) => {
     socket.emit("stream:status", { status: activeStream ? "live" : "offline" });
   });
 
-  socket.on("stream:start", ({ streamKey } = {}, acknowledge = () => {}) => {
+  socket.on("stream:start", (payload = {}, acknowledge = () => {}) => {
     if (!isAuthorized(socket)) {
       acknowledge({ ok: false, error: "Sign in before starting a stream." });
       return;
@@ -298,10 +330,8 @@ io.on("connection", (socket) => {
       return;
     }
 
-    if (
-      typeof streamKey !== "string" ||
-      !/^[A-Za-z0-9_-]{10,128}$/.test(streamKey)
-    ) {
+    const streamKey = payload && typeof payload === "object" ? payload.streamKey : null;
+    if (typeof streamKey !== "string" || !/^[A-Za-z0-9_-]{10,128}$/.test(streamKey)) {
       acknowledge({ ok: false, error: "Enter a valid YouTube stream key." });
       return;
     }

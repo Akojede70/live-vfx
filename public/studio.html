@@ -281,7 +281,7 @@
         if (!stopRequested || !recorderStopped || sendingChunks !== 0) return;
         socket.emit("stream:stop");
         releaseRecordingStream();
-        goLiveButton.disabled = false;
+        goLiveButton.disabled = !authorized || !microphoneCamera;
         setStatus("Stream stopped.");
       }
 
@@ -336,7 +336,7 @@
             sendingChunks += 1;
             event.data.arrayBuffer().then((buffer) => {
               socket.emit("stream:chunk", buffer, (acknowledgement) => {
-                sendingChunks -= 1;
+                sendingChunks = Math.max(0, sendingChunks - 1);
                 if (!acknowledgement?.ok) {
                   setStatus(acknowledgement?.error || "The relay rejected a video chunk.");
                   if (recorder?.state === "recording") recorder.stop();
@@ -344,7 +344,7 @@
                 finishStopWhenReady();
               });
             }).catch((error) => {
-              sendingChunks -= 1;
+              sendingChunks = Math.max(0, sendingChunks - 1);
               setStatus(`Could not send a video chunk: ${error.message}`);
               finishStopWhenReady();
             });
@@ -400,6 +400,16 @@
       socket.on("connect", () => {
         if (authorized) setStatus("Connected. Starting camera…");
       });
+      socket.on("disconnect", () => {
+        stopRequested = false;
+        sendingChunks = 0;
+        if (recorder?.state === "recording") recorder.stop();
+        releaseRecordingStream();
+        stopButton.disabled = true;
+        document.querySelector("#switch-camera").disabled = false;
+        goLiveButton.disabled = true;
+        setStatus("Connection lost; the stream relay was stopped. Reconnecting…");
+      });
       socket.on("connect_error", () => setStatus("Server connection failed. Check the page and network."));
       socket.on("auth:state", (state) => {
         authorized = state.authenticated;
@@ -416,13 +426,13 @@
       });
       socket.on("effect:play", playEffect);
       socket.on("stream:status", (update) => {
-        if (update.status === "error") {
+        if (update.status === "error" || (update.status === "offline" && recorder?.state === "recording")) {
           if (recorder?.state === "recording") recorder.stop();
           releaseRecordingStream();
           stopButton.disabled = true;
           document.querySelector("#switch-camera").disabled = false;
-          goLiveButton.disabled = false;
-          setStatus(update.message);
+          goLiveButton.disabled = !authorized || !microphoneCamera;
+          setStatus(update.message || "The stream relay stopped.");
         }
       });
 
