@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <title>Live VFX Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #111827;
+        color: #f9fafb;
+      }
+
+      * { box-sizing: border-box; }
+      body { max-width: 900px; margin: 0 auto; padding: 24px 16px 40px; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+      h1 { margin: 0; font-size: 1.7rem; }
+      h2 { margin: 0 0 14px; font-size: 1.15rem; }
+      p, small { color: #cbd5e1; line-height: 1.45; }
+      a { color: #93c5fd; }
+      main { display: grid; gap: 16px; margin-top: 20px; }
+      section { padding: 18px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
+      label { display: grid; gap: 7px; color: #e2e8f0; font-weight: 600; }
+      input, select {
+        width: 100%;
+        min-height: 44px;
+        padding: 9px 11px;
+        color: #f8fafc;
+        background: #0f172a;
+        border: 1px solid #64748b;
+        border-radius: 8px;
+        font: inherit;
+      }
+      button {
+        min-height: 44px;
+        padding: 9px 14px;
+        color: white;
+        background: #334155;
+        border: 0;
+        border-radius: 8px;
+        font: inherit;
+        font-weight: 700;
+        touch-action: manipulation;
+      }
+      button.primary { background: #2563eb; }
+      button:disabled { opacity: .5; }
+      .grid { display: grid; gap: 12px; }
+      .effects { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+      .effect { display: flex; align-items: center; gap: 8px; padding: 10px; background: #0f172a; border-radius: 8px; }
+      .effect input { width: 20px; min-height: 20px; }
+      .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+      #auth-message, #chat-status, #stream-status { min-height: 1.4em; }
+      #activity { display: grid; gap: 8px; max-height: 280px; overflow-y: auto; padding: 0; list-style: none; }
+      #activity li { padding: 9px 11px; background: #0f172a; border-radius: 8px; overflow-wrap: anywhere; }
+      [hidden] { display: none !important; }
+      @media (max-width: 520px) { header { align-items: flex-start; flex-direction: column; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Live VFX Dashboard</h1>
+        <p>Manage chat effects while the studio stays open on your phone.</p>
+      </div>
+      <a href="/studio">Open Studio</a>
+    </header>
+
+    <main>
+      <section id="auth">
+        <h2>Unlock dashboard</h2>
+        <div class="two">
+          <label>APP_PASSWORD
+            <input id="app-password" type="password" autocomplete="current-password">
+          </label>
+          <button id="login" class="primary" type="button">Unlock</button>
+        </div>
+        <p id="auth-message" role="status">Enter the password configured in Render.</p>
+      </section>
+
+      <div id="dashboard" hidden>
+        <section>
+          <h2>Stream and chat status</h2>
+          <p id="stream-status">Stream status: offline</p>
+          <div class="grid">
+            <label>YouTube stream URL
+              <input id="stream-url" type="url" placeholder="https://www.youtube.com/watch?v=VIDEO_ID">
+            </label>
+            <label>YouTube Data API key
+              <input id="api-key" type="password" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="two">
+              <button id="connect-chat" class="primary" type="button">Connect chat</button>
+              <button id="disconnect-chat" type="button">Disconnect chat</button>
+            </div>
+            <p id="chat-status" role="status">Chat disconnected.</p>
+            <small>The API key is used in memory for polling only. It is not saved by this app. Restrict its Google Cloud API access to YouTube Data API v3.</small>
+          </div>
+        </section>
+
+        <section>
+          <h2>Test effects</h2>
+          <div class="effects">
+            <button type="button" data-test="confetti">🎉 Confetti</button>
+            <button type="button" data-test="fire">🔥 Fire</button>
+            <button type="button" data-test="hearts">💖 Hearts</button>
+            <button type="button" data-test="snow">❄️ Snow</button>
+            <button type="button" data-test="boom">💥 Explosion</button>
+            <button type="button" data-test="shake">📳 Shake</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Effect settings</h2>
+          <div id="effect-toggles" class="effects"></div>
+          <div class="two" style="margin-top: 14px">
+            <label>Global cooldown (seconds)
+              <input id="global-cooldown" type="number" min="0" max="3600" value="3">
+            </label>
+            <label>Per-viewer cooldown (seconds)
+              <input id="viewer-cooldown" type="number" min="0" max="3600" value="15">
+            </label>
+            <label>Super Chat effect
+              <select id="superchat-effect">
+                <option value="boom">Explosion</option>
+                <option value="confetti">Confetti</option>
+                <option value="fire">Fire</option>
+                <option value="hearts">Hearts</option>
+                <option value="snow">Snow</option>
+                <option value="shake">Shake</option>
+              </select>
+            </label>
+          </div>
+          <p>Commands: !confetti, !fire, !hearts, !snow, !boom, !shake. Super Chats bypass cooldowns.</p>
+        </section>
+
+        <section>
+          <h2>Activity log</h2>
+          <ul id="activity" aria-live="polite"></ul>
+        </section>
+      </div>
+    </main>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      const effectNames = {
+        confetti: "🎉 Confetti",
+        fire: "🔥 Fire",
+        hearts: "💖 Hearts",
+        snow: "❄️ Snow",
+        boom: "💥 Explosion",
+        shake: "📳 Shake",
+      };
+      const authPanel = document.querySelector("#auth");
+      const dashboard = document.querySelector("#dashboard");
+      const authMessage = document.querySelector("#auth-message");
+      const socket = io({ auth: { token: localStorage.getItem("live-vfx-session") || "" } });
+      let authenticated = false;
+      let settings = null;
+      let saveTimer;
+
+      function setChatStatus(update) {
+        document.querySelector("#chat-status").textContent = update.message || update.status;
+      }
+
+      function renderSettings(value) {
+        settings = value;
+        const toggleArea = document.querySelector("#effect-toggles");
+        toggleArea.replaceChildren();
+        for (const [effect, enabled] of Object.entries(value.enabled)) {
+          const label = document.createElement("label");
+          label.className = "effect";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = enabled;
+          checkbox.dataset.effect = effect;
+          const name = document.createElement("span");
+          name.textContent = effectNames[effect];
+          label.append(checkbox, name);
+          toggleArea.append(label);
+        }
+        document.querySelector("#global-cooldown").value = value.globalCooldown;
+        document.querySelector("#viewer-cooldown").value = value.viewerCooldown;
+        document.querySelector("#superchat-effect").value = value.superChatEffect;
+      }
+
+      function saveSettings() {
+        if (!authenticated || !settings) return;
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          const enabled = {};
+          document.querySelectorAll("[data-effect]").forEach((input) => {
+            enabled[input.dataset.effect] = input.checked;
+          });
+          socket.emit("settings:update", {
+            enabled,
+            globalCooldown: Number(document.querySelector("#global-cooldown").value),
+            viewerCooldown: Number(document.querySelector("#viewer-cooldown").value),
+            superChatEffect: document.querySelector("#superchat-effect").value,
+          }, (result) => {
+            if (!result?.ok) setChatStatus({ status: "error", message: result?.error || "Could not save settings." });
+          });
+        }, 180);
+      }
+
+      function addActivity(entry) {
+        const item = document.createElement("li");
+        const time = new Date(entry.time || Date.now()).toLocaleTimeString();
+        item.textContent = `${time} — ${entry.message}`;
+        document.querySelector("#activity").prepend(item);
+        while (document.querySelector("#activity").children.length > 50) {
+          document.querySelector("#activity").lastElementChild.remove();
+        }
+      }
+
+      document.querySelector("#login").addEventListener("click", () => {
+        socket.emit("auth:login", document.querySelector("#app-password").value, (result) => {
+          if (!result?.ok) {
+            authMessage.textContent = result?.error || "Could not unlock dashboard.";
+            return;
+          }
+          localStorage.setItem("live-vfx-session", result.token);
+          socket.auth = { token: result.token };
+          socket.disconnect().connect();
+          document.querySelector("#app-password").value = "";
+        });
+      });
+
+      document.querySelector("#connect-chat").addEventListener("click", () => {
+        socket.emit("chat:start", {
+          apiKey: document.querySelector("#api-key").value.trim(),
+          streamUrl: document.querySelector("#stream-url").value.trim(),
+        }, (result) => {
+          if (!result?.ok) setChatStatus({ status: "error", message: result?.error || "Could not connect chat." });
+          else {
+            document.querySelector("#api-key").value = "";
+            setChatStatus({ status: "connecting", message: "Connecting to YouTube chat…" });
+          }
+        });
+      });
+      document.querySelector("#disconnect-chat").addEventListener("click", () => socket.emit("chat:stop"));
+      document.querySelector("#effect-toggles").addEventListener("change", saveSettings);
+      document.querySelector("#global-cooldown").addEventListener("change", saveSettings);
+      document.querySelector("#viewer-cooldown").addEventListener("change", saveSettings);
+      document.querySelector("#superchat-effect").addEventListener("change", saveSettings);
+      document.querySelectorAll("[data-test]").forEach((button) => {
+        button.addEventListener("click", () => {
+          socket.emit("effect:test", button.dataset.test, (result) => {
+            if (!result?.ok) setChatStatus({ status: "error", message: result?.error || "Effect test failed." });
+          });
+        });
+      });
+
+      socket.on("auth:state", (state) => {
+        authenticated = state.authenticated;
+        authPanel.hidden = authenticated;
+        dashboard.hidden = !authenticated;
+        if (!state.configured) authMessage.textContent = "Configure APP_PASSWORD in Render environment variables before using the dashboard.";
+        else if (authenticated) socket.emit("studio:ready");
+      });
+      socket.on("settings:updated", renderSettings);
+      socket.on("chat:status", setChatStatus);
+      socket.on("activity", addActivity);
+      socket.on("stream:status", (update) => {
+        document.querySelector("#stream-status").textContent = `Stream status: ${update.status}${update.message ? ` — ${update.message}` : ""}`;
+      });
+      socket.on("connect_error", () => setChatStatus({ status: "error", message: "Connection to Live VFX failed." }));
+    </script>
+  </body>
+</html>
