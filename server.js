@@ -16,11 +16,22 @@ const appPassword = process.env.APP_PASSWORD || "";
 let activeStream = null;
 let chatState = null;
 let settings = {
-  enabled: { confetti: true, fire: true, hearts: true, snow: true, boom: true, shake: true },
+  enabled: {
+    confetti: true,
+    fire: true,
+    hearts: true,
+    snow: true,
+    boom: true,
+    shake: true,
+    amen: true,
+    praise: true,
+    prayer: true,
+  },
   globalCooldown: 3,
   viewerCooldown: 15,
   superChatEffect: "boom",
 };
+let serviceOverlay = { title: "", body: "" };
 let globalEffectAt = 0;
 const viewerEffectAt = new Map();
 const sessions = new Map();
@@ -102,7 +113,7 @@ function processChatMessage(message) {
   const viewerId = String(author.channelId || name);
   const superChat = snippet.type === "superChatEvent" && Boolean(snippet.superChatDetails);
   const command = snippet.textMessageDetails?.messageText?.trim().toLowerCase()
-    .match(/^!(confetti|fire|hearts|snow|boom|shake)$/)?.[1];
+    .match(/^!(confetti|fire|hearts|snow|boom|shake|amen|praise|prayer)$/)?.[1];
 
   if (superChat) {
     const effect = command || settings.superChatEffect;
@@ -317,7 +328,28 @@ io.on("connection", (socket) => {
   socket.on("studio:ready", () => {
     if (!isAuthorized(socket)) return;
     socket.emit("settings:updated", settings);
+    socket.emit("overlay:updated", serviceOverlay);
+    socket.emit("service:overlay-state", serviceOverlay);
     socket.emit("stream:status", { status: activeStream ? "live" : "offline" });
+  });
+
+  socket.on("overlay:update", (input, acknowledge = () => {}) => {
+    if (!isAuthorized(socket)) {
+      acknowledge({ ok: false, error: "Sign in to update the service overlay." });
+      return;
+    }
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+      acknowledge({ ok: false, error: "Invalid overlay details." });
+      return;
+    }
+    const title = typeof input.title === "string" ? input.title.trim().slice(0, 100) : "";
+    const body = typeof input.body === "string" ? input.body.trim().slice(0, 280) : "";
+    serviceOverlay = { title, body };
+    io.emit("overlay:updated", serviceOverlay);
+    io.emit("service:overlay-state", serviceOverlay);
+    if (title || body) publishActivity("Service overlay updated");
+    else publishActivity("Service overlay cleared");
+    acknowledge({ ok: true, overlay: serviceOverlay });
   });
 
   socket.on("stream:start", (payload = {}, acknowledge = () => {}) => {

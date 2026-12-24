@@ -139,6 +139,7 @@
       let currentEffect = "";
       let currentSuperChat = false;
       let previousFrame = 0;
+      let serviceOverlay = { title: "", body: "" };
 
       function setStatus(message) {
         status.textContent = message;
@@ -170,10 +171,18 @@
 
       function playEffect({ effect, name = "Viewer", superChat = false }) {
         const now = performance.now();
-        const amount = superChat ? 110 : 60;
+        const churchEffects = {
+          amen: { text: "shared Amen", emoji: "🙌", color: "#fbbf24" },
+          praise: { text: "shared Praise", emoji: "✨", color: "#fde68a" },
+          prayer: { text: "shared a prayer", emoji: "🕊️", color: "#bfdbfe" },
+        };
+        const themed = churchEffects[effect];
+        const amount = superChat ? 110 : themed ? 36 : 60;
         const colors = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#c084fc", "#fb923c"];
         currentEffect = effect;
-        currentBanner = `${name} sent ${effect} ${({ fire: "🔥", hearts: "💖", snow: "❄️", boom: "💥", confetti: "🎉", shake: "📳" })[effect] || ""}`;
+        currentBanner = themed
+          ? `${name} ${themed.text} ${themed.emoji}`
+          : `${name} sent ${effect} ${({ fire: "🔥", hearts: "💖", snow: "❄️", boom: "💥", confetti: "🎉", shake: "📳" })[effect] || ""}`;
         currentSuperChat = superChat;
         bannerUntil = now + (superChat ? 3600 : 2800);
 
@@ -184,7 +193,7 @@
         }
 
         for (let index = 0; index < amount; index += 1) {
-          const x = effect === "fire" || effect === "snow" || effect === "hearts"
+          const x = effect === "fire" || effect === "snow" || effect === "hearts" || themed
             ? Math.random() * canvas.width
             : effect === "confetti"
               ? Math.random() * canvas.width
@@ -197,6 +206,8 @@
                 ? canvas.height * (0.82 + Math.random() * 0.2)
                 : effect === "hearts"
                   ? canvas.height * (0.72 + Math.random() * 0.25)
+                  : themed
+                    ? canvas.height * (0.68 + Math.random() * 0.28)
                   : canvas.height * (0.42 + Math.random() * 0.16);
           const angle = Math.random() * Math.PI * 2;
           const speed = 180 + Math.random() * (superChat ? 360 : 220);
@@ -207,18 +218,18 @@
             vx: effect === "boom" ? Math.cos(angle) * speed : (Math.random() - 0.5) * 70,
             vy: effect === "snow"
               ? 55 + Math.random() * 65
-              : effect === "fire" || effect === "hearts"
+              : effect === "fire" || effect === "hearts" || themed
                 ? -(110 + Math.random() * 100)
                 : effect === "boom"
                   ? Math.sin(angle) * speed
                   : 90 + Math.random() * 150,
             size: (effect === "boom" ? 7 : 5) + Math.random() * (superChat ? 18 : 10),
             age: 0,
-            life: effect === "snow" ? 7 + Math.random() * 3 : effect === "hearts" ? 3.4 + Math.random() * 1.2 : effect === "fire" ? 1.3 + Math.random() * 0.8 : effect === "boom" ? 1.1 + Math.random() * 0.8 : 2.4 + Math.random() * 1.4,
+            life: effect === "snow" ? 7 + Math.random() * 3 : effect === "hearts" || themed ? 3.4 + Math.random() * 1.2 : effect === "fire" ? 1.3 + Math.random() * 0.8 : effect === "boom" ? 1.1 + Math.random() * 0.8 : 2.4 + Math.random() * 1.4,
             rotation: Math.random() * Math.PI,
             spin: (Math.random() - 0.5) * 4,
             sway: Math.random() * Math.PI * 2,
-            color: effect === "fire" ? ["#ef4444", "#f97316", "#facc15"][index % 3] : colors[index % colors.length],
+            color: themed?.color || (effect === "fire" ? ["#ef4444", "#f97316", "#facc15"][index % 3] : colors[index % colors.length]),
           };
           particles.push(particle);
         }
@@ -255,7 +266,12 @@
           context.translate(particle.x, particle.y);
           context.rotate(particle.rotation);
           context.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
-          if (particle.kind === "hearts") {
+          if (particle.kind === "amen" || particle.kind === "praise" || particle.kind === "prayer") {
+            const symbols = { amen: "🙌", praise: "✨", prayer: "🕊️" };
+            const pulse = 1 + Math.sin(particle.age * 5 + particle.sway) * 0.08;
+            context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
+            context.fillText(symbols[particle.kind], 0, 0);
+          } else if (particle.kind === "hearts") {
             const pulse = 1 + Math.sin(particle.age * 7 + particle.sway) * 0.1;
             context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
             context.fillText("💖", 0, 0);
@@ -281,6 +297,42 @@
             }
           }
           context.restore();
+        }
+
+        if (serviceOverlay.title || serviceOverlay.body) {
+          const overlayHeight = serviceOverlay.title && serviceOverlay.body ? 142 : 104;
+          const overlayY = canvas.height - overlayHeight - 28;
+          context.fillStyle = "rgba(15, 23, 42, .84)";
+          context.fillRect(28, overlayY, canvas.width - 56, overlayHeight);
+          context.fillStyle = "#fbbf24";
+          context.fillRect(28, overlayY, 8, overlayHeight);
+          context.fillStyle = "#fff";
+          if (serviceOverlay.title) {
+            context.font = "bold 30px system-ui, sans-serif";
+            context.fillText(serviceOverlay.title, 54, overlayY + 45, canvas.width - 108);
+          }
+          if (serviceOverlay.body) {
+            context.font = "24px system-ui, sans-serif";
+            const words = serviceOverlay.body.split(/\s+/);
+            const lines = [];
+            let line = "";
+            for (const word of words) {
+              const nextLine = line ? `${line} ${word}` : word;
+              if (context.measureText(nextLine).width > canvas.width - 108 && line) {
+                lines.push(line);
+                line = word;
+              } else {
+                line = nextLine;
+              }
+            }
+            if (line) lines.push(line);
+            const visibleLines = lines.slice(0, 2);
+            if (lines.length > 2) visibleLines[1] = `${visibleLines[1].slice(0, 45)}…`;
+            const firstLineY = serviceOverlay.title ? overlayY + 88 : overlayY + 62;
+            visibleLines.forEach((text, index) => {
+              context.fillText(text, 54, firstLineY + index * 31, canvas.width - 108);
+            });
+          }
         }
 
         if (now < bannerUntil) {
@@ -462,6 +514,15 @@
         } else setStatus("Enter the APP_PASSWORD configured in Render.");
       });
       socket.on("effect:play", playEffect);
+      socket.on("overlay:updated", (overlay) => {
+        serviceOverlay = {
+          title: typeof overlay?.title === "string" ? overlay.title : "",
+          body: typeof overlay?.body === "string" ? overlay.body : "",
+        };
+        if (serviceOverlay.title || serviceOverlay.body) {
+          setStatus("Church service overlay updated.");
+        }
+      });
       socket.on("stream:status", (update) => {
         if (update.status === "error" || (update.status === "offline" && recorder?.state === "recording")) {
           if (recorder?.state === "recording") recorder.stop();

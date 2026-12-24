@@ -23,7 +23,7 @@
       main { display: grid; gap: 16px; margin-top: 20px; }
       section { padding: 18px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; }
       label { display: grid; gap: 7px; color: #e2e8f0; font-weight: 600; }
-      input, select {
+      input, select, textarea {
         width: 100%;
         min-height: 44px;
         padding: 9px 11px;
@@ -33,6 +33,7 @@
         border-radius: 8px;
         font: inherit;
       }
+      textarea { resize: vertical; }
       button {
         min-height: 44px;
         padding: 9px 14px;
@@ -108,6 +109,27 @@
             <button type="button" data-test="snow">❄️ Snow</button>
             <button type="button" data-test="boom">💥 Explosion</button>
             <button type="button" data-test="shake">📳 Shake</button>
+            <button type="button" data-test="amen">🙌 Amen</button>
+            <button type="button" data-test="praise">✨ Praise</button>
+            <button type="button" data-test="prayer">🕊️ Prayer</button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Service lower-third</h2>
+          <p>Show a Scripture reference, service title, or short message on the stream. Enter the words you want displayed.</p>
+          <div class="grid">
+            <label>Title or Scripture reference
+              <input id="overlay-title" type="text" maxlength="100" placeholder="Sunday worship • Psalm 23:1">
+            </label>
+            <label>Verse or service message
+              <textarea id="overlay-body" maxlength="280" rows="3" placeholder="The Lord is my shepherd; I shall not want."></textarea>
+            </label>
+            <div class="two">
+              <button id="overlay-show" class="primary" type="button">Show on stream</button>
+              <button id="overlay-clear" type="button">Clear overlay</button>
+            </div>
+            <p id="overlay-status" role="status">Overlay is clear.</p>
           </div>
         </section>
 
@@ -129,10 +151,13 @@
                 <option value="hearts">Hearts</option>
                 <option value="snow">Snow</option>
                 <option value="shake">Shake</option>
+                <option value="amen">Amen</option>
+                <option value="praise">Praise</option>
+                <option value="prayer">Prayer</option>
               </select>
             </label>
           </div>
-          <p>Commands: !confetti, !fire, !hearts, !snow, !boom, !shake. Super Chats bypass cooldowns.</p>
+          <p>Commands: !confetti, !fire, !hearts, !snow, !boom, !shake, !amen, !praise, !prayer. Super Chats bypass cooldowns.</p>
         </section>
 
         <section>
@@ -151,6 +176,9 @@
         snow: "❄️ Snow",
         boom: "💥 Explosion",
         shake: "📳 Shake",
+        amen: "🙌 Amen",
+        praise: "✨ Praise",
+        prayer: "🕊️ Prayer",
       };
       const authPanel = document.querySelector("#auth");
       const dashboard = document.querySelector("#dashboard");
@@ -214,6 +242,23 @@
         }
       }
 
+      function updateServiceOverlay(clear = false) {
+        const title = clear ? "" : document.querySelector("#overlay-title").value.trim();
+        const body = clear ? "" : document.querySelector("#overlay-body").value.trim();
+        socket.emit("overlay:update", { title, body }, (result) => {
+          const overlayStatus = document.querySelector("#overlay-status");
+          if (!result?.ok) {
+            overlayStatus.textContent = result?.error || "Could not update the overlay.";
+            return;
+          }
+          overlayStatus.textContent = title || body ? "Overlay is showing on the stream." : "Overlay is clear.";
+          if (clear) {
+            document.querySelector("#overlay-title").value = "";
+            document.querySelector("#overlay-body").value = "";
+          }
+        });
+      }
+
       document.querySelector("#login").addEventListener("click", () => {
         socket.emit("auth:login", document.querySelector("#app-password").value, (result) => {
           if (!result?.ok) {
@@ -240,6 +285,8 @@
         });
       });
       document.querySelector("#disconnect-chat").addEventListener("click", () => socket.emit("chat:stop"));
+      document.querySelector("#overlay-show").addEventListener("click", () => updateServiceOverlay());
+      document.querySelector("#overlay-clear").addEventListener("click", () => updateServiceOverlay(true));
       document.querySelector("#effect-toggles").addEventListener("change", saveSettings);
       document.querySelector("#global-cooldown").addEventListener("change", saveSettings);
       document.querySelector("#viewer-cooldown").addEventListener("change", saveSettings);
@@ -260,6 +307,13 @@
         else if (authenticated) socket.emit("studio:ready");
       });
       socket.on("settings:updated", renderSettings);
+      socket.on("service:overlay-state", (overlay) => {
+        document.querySelector("#overlay-title").value = overlay.title || "";
+        document.querySelector("#overlay-body").value = overlay.body || "";
+        document.querySelector("#overlay-status").textContent = overlay.title || overlay.body
+          ? "Overlay is showing on the stream."
+          : "Overlay is clear.";
+      });
       socket.on("chat:status", setChatStatus);
       socket.on("activity", addActivity);
       socket.on("stream:status", (update) => {
