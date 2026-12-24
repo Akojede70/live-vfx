@@ -138,6 +138,7 @@
       let currentBanner = "";
       let currentEffect = "";
       let currentSuperChat = false;
+      let previousFrame = 0;
 
       function setStatus(message) {
         status.textContent = message;
@@ -169,75 +170,111 @@
 
       function playEffect({ effect, name = "Viewer", superChat = false }) {
         const now = performance.now();
-        const amount = superChat ? 150 : 75;
+        const amount = superChat ? 110 : 60;
         const colors = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#c084fc", "#fb923c"];
         currentEffect = effect;
         currentBanner = `${name} sent ${effect} ${({ fire: "🔥", hearts: "💖", snow: "❄️", boom: "💥", confetti: "🎉", shake: "📳" })[effect] || ""}`;
         currentSuperChat = superChat;
-        bannerUntil = now + 2800;
+        bannerUntil = now + (superChat ? 3600 : 2800);
 
-        if (effect === "shake" || effect === "boom") shakeUntil = now + (superChat ? 1000 : 500);
+        if (effect === "shake" || effect === "boom") shakeUntil = now + (superChat ? 900 : 450);
         if (effect === "boom") {
-          flashUntil = now + 280;
-          flashStrength = superChat ? 0.8 : 0.55;
+          flashUntil = now + 220;
+          flashStrength = superChat ? 0.65 : 0.45;
         }
 
         for (let index = 0; index < amount; index += 1) {
-          const x = effect === "fire" ? Math.random() * canvas.width : canvas.width * (0.25 + Math.random() * 0.5);
-          const y = effect === "snow" ? -Math.random() * canvas.height : canvas.height * (0.48 + Math.random() * 0.5);
+          const x = effect === "fire" || effect === "snow" || effect === "hearts"
+            ? Math.random() * canvas.width
+            : effect === "confetti"
+              ? Math.random() * canvas.width
+              : canvas.width * (0.4 + Math.random() * 0.2);
+          const y = effect === "snow"
+            ? Math.random() * canvas.height
+            : effect === "confetti"
+              ? -Math.random() * canvas.height * 0.4
+              : effect === "fire"
+                ? canvas.height * (0.82 + Math.random() * 0.2)
+                : effect === "hearts"
+                  ? canvas.height * (0.72 + Math.random() * 0.25)
+                  : canvas.height * (0.42 + Math.random() * 0.16);
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 180 + Math.random() * (superChat ? 360 : 220);
           const particle = {
             kind: effect,
             x,
             y,
-            vx: (Math.random() - 0.5) * (effect === "boom" ? 20 : 5),
-            vy: effect === "snow" ? 1 + Math.random() * 3 : effect === "fire" || effect === "hearts" ? -(1 + Math.random() * 4) : (Math.random() - 0.5) * 18,
-            size: (effect === "boom" ? 9 : 5) + Math.random() * (superChat ? 20 : 12),
-            life: 75 + Math.random() * 90,
+            vx: effect === "boom" ? Math.cos(angle) * speed : (Math.random() - 0.5) * 70,
+            vy: effect === "snow"
+              ? 55 + Math.random() * 65
+              : effect === "fire" || effect === "hearts"
+                ? -(110 + Math.random() * 100)
+                : effect === "boom"
+                  ? Math.sin(angle) * speed
+                  : 90 + Math.random() * 150,
+            size: (effect === "boom" ? 7 : 5) + Math.random() * (superChat ? 18 : 10),
+            age: 0,
+            life: effect === "snow" ? 7 + Math.random() * 3 : effect === "hearts" ? 3.4 + Math.random() * 1.2 : effect === "fire" ? 1.3 + Math.random() * 0.8 : effect === "boom" ? 1.1 + Math.random() * 0.8 : 2.4 + Math.random() * 1.4,
             rotation: Math.random() * Math.PI,
-            spin: (Math.random() - 0.5) * 0.14,
+            spin: (Math.random() - 0.5) * 4,
+            sway: Math.random() * Math.PI * 2,
             color: effect === "fire" ? ["#ef4444", "#f97316", "#facc15"][index % 3] : colors[index % colors.length],
           };
-          if (effect === "confetti") {
-            particle.x = Math.random() * canvas.width;
-            particle.y = -Math.random() * canvas.height * 0.6;
-            particle.vy = 2 + Math.random() * 5;
-          }
           particles.push(particle);
         }
         if (particles.length > 600) particles.splice(0, particles.length - 600);
       }
 
       function drawFrame(now) {
-        const shake = now < shakeUntil ? 8 * Math.sin(now / 18) : 0;
+        const delta = previousFrame ? Math.min((now - previousFrame) / 1000, 0.05) : 0;
+        previousFrame = now;
+        const shakePower = currentSuperChat ? 13 : 7;
+        const shake = now < shakeUntil ? Math.sin(now / 19) * shakePower : 0;
         if (camera.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
           const scale = Math.max(canvas.width / camera.videoWidth, canvas.height / camera.videoHeight);
           const width = camera.videoWidth * scale;
           const height = camera.videoHeight * scale;
-          context.drawImage(camera, (canvas.width - width) / 2 + shake, (canvas.height - height) / 2, width, height);
+          context.drawImage(camera, (canvas.width - width) / 2 + shake, (canvas.height - height) / 2 + shake * 0.45, width, height);
         }
 
-        particles = particles.filter((particle) => particle.life > 0 && particle.y < canvas.height + 40);
+        particles = particles.filter((particle) =>
+          particle.age < particle.life &&
+          particle.y < canvas.height + 50 &&
+          particle.x > -50 &&
+          particle.x < canvas.width + 50
+        );
         for (const particle of particles) {
-          particle.x += particle.vx;
-          particle.y += particle.vy;
-          particle.rotation += particle.spin;
-          particle.life -= 1;
+          particle.age += delta;
+          particle.x += (particle.vx + Math.sin(particle.age * 2 + particle.sway) * (particle.kind === "snow" || particle.kind === "hearts" ? 30 : 0)) * delta;
+          particle.y += particle.vy * delta;
+          if (particle.kind === "confetti") particle.vy += 100 * delta;
+          particle.rotation += particle.spin * delta;
+          const fadeIn = Math.min(particle.age * 4, 1);
+          const fadeOut = Math.min((particle.life - particle.age) * 1.8, 1);
           context.save();
           context.translate(particle.x, particle.y);
           context.rotate(particle.rotation);
+          context.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
           if (particle.kind === "hearts") {
-            context.font = `${particle.size * 1.8}px sans-serif`;
+            const pulse = 1 + Math.sin(particle.age * 7 + particle.sway) * 0.1;
+            context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
             context.fillText("💖", 0, 0);
           } else {
-            context.globalAlpha = Math.min(1, particle.life / 18);
             context.fillStyle = particle.color;
             if (particle.kind === "snow") {
+              const radius = particle.size * (0.8 + (Math.sin(particle.age * 5 + particle.sway) + 1) * 0.12);
               context.beginPath();
-              context.arc(0, 0, particle.size, 0, Math.PI * 2);
+              context.arc(0, 0, radius, 0, Math.PI * 2);
               context.fill();
             } else if (particle.kind === "fire") {
+              const flicker = 0.75 + Math.sin(particle.age * 20 + particle.sway) * 0.25;
+              context.globalAlpha *= flicker;
               context.beginPath();
-              context.arc(0, 0, particle.size, 0, Math.PI * 2);
+              context.arc(0, 0, particle.size * (1 - particle.age / particle.life * 0.45), 0, Math.PI * 2);
+              context.fill();
+            } else if (particle.kind === "boom") {
+              context.beginPath();
+              context.arc(0, 0, particle.size * (1 - particle.age / particle.life * 0.7), 0, Math.PI * 2);
               context.fill();
             } else {
               context.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 0.65);
