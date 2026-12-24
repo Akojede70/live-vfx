@@ -26,6 +26,22 @@ let settings = {
     amen: true,
     praise: true,
     prayer: true,
+    singing: true,
+    worship: true,
+    testimony: true,
+    celebration: true,
+    dedication: true,
+    pastor: true,
+    preaching: true,
+    ministering: true,
+    announcement: true,
+    marriage: true,
+    wedding: true,
+    jubilation: true,
+    offering: true,
+    donation: true,
+    tongues: true,
+    newyear: true,
   },
   globalCooldown: 3,
   viewerCooldown: 15,
@@ -113,7 +129,7 @@ function processChatMessage(message) {
   const viewerId = String(author.channelId || name);
   const superChat = snippet.type === "superChatEvent" && Boolean(snippet.superChatDetails);
   const command = snippet.textMessageDetails?.messageText?.trim().toLowerCase()
-    .match(/^!(confetti|fire|hearts|snow|boom|shake|amen|praise|prayer)$/)?.[1];
+    .match(/^!(confetti|fire|hearts|snow|boom|shake|amen|praise|prayer|singing|worship|testimony|celebration|dedication|pastor|preaching|ministering|announcement|marriage|wedding|jubilation|offering|donation|tongues|newyear)$/)?.[1];
 
   if (superChat) {
     const effect = command || settings.superChatEffect;

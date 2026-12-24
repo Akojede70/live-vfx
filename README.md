@@ -55,10 +55,16 @@ restarts.
    Studio receives the stream. Keep Safari open and the phone awake.
 3. Open `/dashboard` on the same or another device and enter `APP_PASSWORD`.
    Connect chat using the active stream URL and API key.
-4. Viewers can type `!confetti`, `!fire`, `!hearts`, `!snow`, `!boom`, or
-   `!shake`, `!amen`, `!praise`, or `!prayer`. The dashboard controls effect
-   toggles and global/per-viewer cooldowns. Super Chats bypass cooldowns and
-   use the selected Super Chat effect (explosion by default).
+4. Viewers can type `!confetti`, `!fire`, `!hearts`, `!snow`, `!boom`,
+   `!shake`, `!amen`, `!praise`, `!prayer`, `!singing`, `!worship`,
+   `!testimony`, `!celebration`, `!dedication`, `!pastor`, `!preaching`,
+   `!ministering`, `!announcement`, `!marriage`, `!wedding`, `!jubilation`,
+   `!offering`, `!donation`, `!tongues`, or `!newyear`. Each command displays
+   an animated themed visual and a short viewer banner; the dashboard controls
+   which commands are enabled and sets global/per-viewer cooldowns. Super Chats
+   bypass cooldowns and use the selected Super Chat effect (explosion by
+   default). These are visual acknowledgments only: they do not interpret
+   audio or collect/process offerings or donations.
 5. To display service information, enter a Scripture reference/title and
    message in the dashboard's **Service lower-third** panel, then choose
    **Show on stream**. Enter the verse or wording you want displayed yourself.

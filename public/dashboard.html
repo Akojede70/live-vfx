@@ -49,6 +49,8 @@
       button:disabled { opacity: .5; }
       .grid { display: grid; gap: 12px; }
       .effects { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+      .test-groups { display: grid; gap: 18px; }
+      .test-group h3 { margin: 0 0 9px; color: #cbd5e1; font-size: .98rem; }
       .effect { display: flex; align-items: center; gap: 8px; padding: 10px; background: #0f172a; border-radius: 8px; }
       .effect input { width: 20px; min-height: 20px; }
       .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
@@ -102,16 +104,52 @@
 
         <section>
           <h2>Test effects</h2>
-          <div class="effects">
-            <button type="button" data-test="confetti">🎉 Confetti</button>
-            <button type="button" data-test="fire">🔥 Fire</button>
-            <button type="button" data-test="hearts">💖 Hearts</button>
-            <button type="button" data-test="snow">❄️ Snow</button>
-            <button type="button" data-test="boom">💥 Explosion</button>
-            <button type="button" data-test="shake">📳 Shake</button>
-            <button type="button" data-test="amen">🙌 Amen</button>
-            <button type="button" data-test="praise">✨ Praise</button>
-            <button type="button" data-test="prayer">🕊️ Prayer</button>
+          <div class="test-groups">
+            <div class="test-group">
+              <h3>Visual effects</h3>
+              <div class="effects">
+                <button type="button" data-test="confetti">🎉 Confetti</button>
+                <button type="button" data-test="fire">🔥 Fire</button>
+                <button type="button" data-test="hearts">💖 Hearts</button>
+                <button type="button" data-test="snow">❄️ Snow</button>
+                <button type="button" data-test="boom">💥 Explosion</button>
+                <button type="button" data-test="shake">📳 Shake</button>
+              </div>
+            </div>
+            <div class="test-group">
+              <h3>Worship and prayer</h3>
+              <div class="effects">
+                <button type="button" data-test="amen">🙌 Amen</button>
+                <button type="button" data-test="praise">✨ Praise</button>
+                <button type="button" data-test="prayer">🕊️ Prayer</button>
+                <button type="button" data-test="singing">🎵 Singing</button>
+                <button type="button" data-test="worship">🙌 Worship</button>
+                <button type="button" data-test="tongues">🕊️ Prayer (Tongues)</button>
+              </div>
+            </div>
+            <div class="test-group">
+              <h3>Service and ministry</h3>
+              <div class="effects">
+                <button type="button" data-test="testimony">💬 Testimony</button>
+                <button type="button" data-test="dedication">🕯️ Dedication</button>
+                <button type="button" data-test="pastor">🎙️ Pastor</button>
+                <button type="button" data-test="preaching">📖 Preaching</button>
+                <button type="button" data-test="ministering">🤝 Ministering</button>
+                <button type="button" data-test="announcement">📢 Announcement</button>
+              </div>
+            </div>
+            <div class="test-group">
+              <h3>Celebrations and community</h3>
+              <div class="effects">
+                <button type="button" data-test="celebration">🎉 Celebration</button>
+                <button type="button" data-test="marriage">💍 Marriage</button>
+                <button type="button" data-test="wedding">💒 Wedding</button>
+                <button type="button" data-test="jubilation">🥳 Jubilation</button>
+                <button type="button" data-test="offering">🧺 Offering</button>
+                <button type="button" data-test="donation">💛 Donation</button>
+                <button type="button" data-test="newyear">🎆 New Year</button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -157,7 +195,8 @@
               </select>
             </label>
           </div>
-          <p>Commands: !confetti, !fire, !hearts, !snow, !boom, !shake, !amen, !praise, !prayer. Super Chats bypass cooldowns.</p>
+          <p>Viewers can use the matching command, for example <code>!singing</code>, <code>!testimony</code>, <code>!wedding</code>, <code>!offering</code>, or <code>!newyear</code>. Other commands: <code>!confetti</code>, <code>!fire</code>, <code>!hearts</code>, <code>!snow</code>, <code>!boom</code>, <code>!shake</code>, <code>!amen</code>, <code>!praise</code>, <code>!prayer</code>, <code>!worship</code>, <code>!celebration</code>, <code>!dedication</code>, <code>!pastor</code>, <code>!preaching</code>, <code>!ministering</code>, <code>!announcement</code>, <code>!marriage</code>, <code>!jubilation</code>, <code>!donation</code>, and <code>!tongues</code>. Super Chats bypass cooldowns.</p>
+          <small>These commands trigger visual acknowledgments only. They do not interpret audio or collect/process offerings or donations.</small>
         </section>
 
         <section>
@@ -179,6 +218,22 @@
         amen: "🙌 Amen",
         praise: "✨ Praise",
         prayer: "🕊️ Prayer",
+        singing: "🎵 Singing",
+        worship: "🙌 Worship",
+        testimony: "💬 Testimony",
+        celebration: "🎉 Celebration",
+        dedication: "🕯️ Dedication",
+        pastor: "🎙️ Pastor",
+        preaching: "📖 Preaching",
+        ministering: "🤝 Ministering",
+        announcement: "📢 Announcement",
+        marriage: "💍 Marriage",
+        wedding: "💒 Wedding",
+        jubilation: "🥳 Jubilation",
+        offering: "🧺 Offering",
+        donation: "💛 Donation",
+        tongues: "🕊️ Prayer (Tongues)",
+        newyear: "🎆 New Year",
       };
       const authPanel = document.querySelector("#auth");
       const dashboard = document.querySelector("#dashboard");

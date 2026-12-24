@@ -175,6 +175,22 @@
           amen: { text: "shared Amen", emoji: "🙌", color: "#fbbf24" },
           praise: { text: "shared Praise", emoji: "✨", color: "#fde68a" },
           prayer: { text: "shared a prayer", emoji: "🕊️", color: "#bfdbfe" },
+          singing: { text: "is singing along", emoji: "🎵", color: "#7dd3fc" },
+          worship: { text: "is worshipping", emoji: "🙌", color: "#fbbf24" },
+          testimony: { text: "shared a testimony", emoji: "💬", color: "#5eead4" },
+          celebration: { text: "is celebrating", emoji: "🎉", color: "#f472b6" },
+          dedication: { text: "celebrates a dedication", emoji: "🕯️", color: "#fde68a" },
+          pastor: { text: "honors the pastor", emoji: "🎙️", color: "#c4b5fd" },
+          preaching: { text: "is listening to the message", emoji: "📖", color: "#93c5fd" },
+          ministering: { text: "is ministering", emoji: "🤝", color: "#86efac" },
+          announcement: { text: "has an announcement", emoji: "📢", color: "#fcd34d" },
+          marriage: { text: "celebrates a marriage", emoji: "💍", color: "#f9a8d4" },
+          wedding: { text: "celebrates a wedding", emoji: "💒", color: "#fbcfe8" },
+          jubilation: { text: "is jubilating", emoji: "🥳", color: "#fdba74" },
+          offering: { text: "gave an offering", emoji: "🧺", color: "#86efac" },
+          donation: { text: "made a donation", emoji: "💛", color: "#fde047" },
+          tongues: { text: "is praying", emoji: "🕊️", color: "#bfdbfe" },
+          newyear: { text: "welcomes the New Year", emoji: "🎆", color: "#fcd34d" },
         };
         const themed = churchEffects[effect];
         const amount = superChat ? 110 : themed ? 36 : 60;
@@ -266,11 +282,10 @@
           context.translate(particle.x, particle.y);
           context.rotate(particle.rotation);
           context.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
-          if (particle.kind === "amen" || particle.kind === "praise" || particle.kind === "prayer") {
-            const symbols = { amen: "🙌", praise: "✨", prayer: "🕊️" };
+          if (churchEffects[particle.kind]) {
             const pulse = 1 + Math.sin(particle.age * 5 + particle.sway) * 0.08;
             context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
-            context.fillText(symbols[particle.kind], 0, 0);
+            context.fillText(churchEffects[particle.kind].emoji, 0, 0);
           } else if (particle.kind === "hearts") {
             const pulse = 1 + Math.sin(particle.age * 7 + particle.sway) * 0.1;
             context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
