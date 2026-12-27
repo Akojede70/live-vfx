@@ -84,11 +84,15 @@ function publishActivity(message) {
   io.emit("activity", { message, time: Date.now() });
 }
 
-function triggerEffect(effect, { name = "Test", superChat = false } = {}) {
-  if (!settings.enabled[effect]) return false;
+function broadcastEffect(effect, { name = "Test", superChat = false } = {}) {
   io.emit("effect:play", { effect, name, superChat });
   publishActivity(`${name} triggered ${effect}${superChat ? " (Super Chat)" : ""}`);
   return true;
+}
+
+function triggerEffect(effect, options = {}) {
+  if (!settings.enabled[effect]) return false;
+  return broadcastEffect(effect, options);
 }
 
 function updateSettings(input = {}) {
@@ -474,10 +478,7 @@ io.on("connection", (socket) => {
       acknowledge({ ok: false, error: "Unknown effect." });
       return;
     }
-    if (!triggerEffect(effect)) {
-      acknowledge({ ok: false, error: "This effect is disabled in settings." });
-      return;
-    }
+    broadcastEffect(effect, { name: "Test" });
     acknowledge({ ok: true });
   });
 

@@ -44,9 +44,10 @@
         font: inherit;
         font-weight: 700;
         touch-action: manipulation;
+        cursor: pointer;
       }
       button.primary { background: #2563eb; }
-      button:disabled { opacity: .5; }
+      button:disabled { cursor: not-allowed; opacity: .5; }
       .grid { display: grid; gap: 12px; }
       .effects { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
       .test-groups { display: grid; gap: 18px; }
@@ -106,6 +107,8 @@
 
         <section>
           <h2>Test effects</h2>
+          <p>Test clicks preview effects on the open Studio canvas, even when that effect is disabled for chat.</p>
+          <p id="effect-test-status" role="status" aria-live="polite"></p>
           <div class="test-groups">
             <div class="test-group">
               <h3>Visual effects</h3>
@@ -374,8 +377,21 @@
       document.querySelector("#superchat-effect").addEventListener("change", saveSettings);
       document.querySelectorAll("[data-test]").forEach((button) => {
         button.addEventListener("click", () => {
-          socket.emit("effect:test", button.dataset.test, (result) => {
-            if (!result?.ok) setChatStatus({ status: "error", message: result?.error || "Effect test failed." });
+          const status = document.querySelector("#effect-test-status");
+          const effectName = button.textContent.trim();
+          if (!socket.connected) {
+            status.textContent = "Not connected to Live VFX. Wait for the dashboard to reconnect, then try again.";
+            return;
+          }
+          status.textContent = `Sending ${effectName} to Studio…`;
+          socket.timeout(5000).emit("effect:test", button.dataset.test, (timeoutError, result) => {
+            if (timeoutError) {
+              status.textContent = "The server did not respond. Check the connection and try again.";
+            } else if (!result?.ok) {
+              status.textContent = result?.error || "Effect test failed.";
+            } else {
+              status.textContent = `Sent ${effectName} to Studio. Keep the Studio page open to see it.`;
+            }
           });
         });
       });
