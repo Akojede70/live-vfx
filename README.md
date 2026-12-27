@@ -11,16 +11,18 @@ the dashboard can be opened on a separate desktop or phone.
 2. Select **Docker** as the runtime. Leave **Root Directory** empty so Render
    finds the root `Dockerfile`. The container listens on Render's `PORT`.
 3. Add an `APP_PASSWORD` environment variable in Render. Choose a long,
-   unique password; it protects stream controls and the dashboard. No other
-   environment variables are required.
-4. Deploy, then visit `https://<your-service>.onrender.com/studio` and enter
+   unique password; it protects stream controls and the dashboard.
+4. Add the three Google OAuth environment variables described below. OAuth
+   credentials and tokens are used only in memory or Render environment
+   settings; they are not saved to disk.
+5. Deploy, then visit `https://<your-service>.onrender.com/studio` and enter
    the `APP_PASSWORD` to unlock the controls. Open
    `https://<your-service>.onrender.com/dashboard` to manage effects and chat.
 
 The free service can sleep while idle and take time to wake up. Keep the studio
-page open during a stream. This service does not store the stream key, API key,
-or settings on disk. Settings and chat connection state reset when the service
-restarts.
+page open during a stream. The stream key and OAuth tokens are held in memory
+only; settings, authorization, and chat connection state reset when the service
+restarts, so reconnect the YouTube account after a restart.
 
 ## YouTube setup
 
@@ -34,18 +36,33 @@ restarts.
 4. If YouTube says live streaming is not enabled yet, complete its activation
    process and wait until the channel is eligible.
 
-### Get a YouTube Data API key for chat
+### Connect YouTube chat with Google OAuth
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/) and
    create or select a project.
 2. Enable **YouTube Data API v3** for that project.
-3. Create an API key in **APIs & Services → Credentials**.
-4. Restrict the key to **YouTube Data API v3** and, where practical, restrict
-   its application usage as well. The dashboard uses the key only to poll
-   public live chat; it does not save it.
-5. In `/dashboard`, enter the URL of the active YouTube live stream and the
-   API key, then choose **Connect chat**. The stream must already be live and
-   have an active chat.
+3. Configure the OAuth consent screen / Google Auth Platform. Add the Google
+   account you will connect as a test user if the app remains in testing.
+4. Create an **OAuth client ID** of type **Web application**. Add this exact
+   authorized redirect URI (replace the hostname with your Render service):
+   `https://<your-service>.onrender.com/auth/youtube/callback`
+5. In Render → your service → **Environment**, set:
+   - `GOOGLE_CLIENT_ID`: OAuth client ID from Google Cloud.
+   - `GOOGLE_CLIENT_SECRET`: OAuth client secret. Keep it private.
+   - `GOOGLE_REDIRECT_URI`: the exact callback URI above.
+6. Redeploy. Open `/dashboard`, unlock it with `APP_PASSWORD`, choose
+   **Connect YouTube account**, and approve read-only YouTube access in Google.
+   Then enter the URL of the active live stream and choose **Connect chat**.
+   The stream must already be live and have an active chat. Use the Google
+   account that owns or manages the channel.
+
+The app needs OAuth because reading live chat and discovering the active chat
+ID require account-authorized YouTube Data API access; a public-data API key
+alone is not sufficient. The app requests the YouTube read-only scope and
+never requests permission to publish or manage videos.
+While a Google OAuth consent screen is in testing mode, refresh tokens can
+expire after seven days; reconnect the account when that happens. Google may
+also show an unverified-app warning until the OAuth app is reviewed.
 
 ## Using the app
 
@@ -54,7 +71,8 @@ restarts.
 2. Enter the YouTube stream key and choose **Go Live**. Confirm that YouTube
    Studio receives the stream. Keep Safari open and the phone awake.
 3. Open `/dashboard` on the same or another device and enter `APP_PASSWORD`.
-   Connect chat using the active stream URL and API key.
+   Connect the channel's Google account, then connect chat using the active
+   stream URL.
 4. Viewers can type `!confetti`, `!fire`, `!hearts`, `!snow`, `!boom`,
    `!shake`, `!amen`, `!praise`, `!prayer`, `!singing`, `!worship`,
    `!testimony`, `!celebration`, `!dedication`, `!pastor`, `!preaching`,
