@@ -90,15 +90,17 @@
             <label>YouTube stream URL
               <input id="stream-url" type="url" placeholder="https://www.youtube.com/watch?v=VIDEO_ID">
             </label>
-            <label>YouTube Data API key
-              <input id="api-key" type="password" autocomplete="off" spellcheck="false">
-            </label>
+            <div class="two">
+              <button id="youtube-connect" class="primary" type="button">Connect YouTube account</button>
+              <button id="youtube-disconnect" type="button">Disconnect account</button>
+            </div>
+            <p id="youtube-auth-status" role="status">YouTube account not connected.</p>
+            <small>Connect the Google account that owns or manages this channel. Live VFX requests read-only YouTube access; it does not ask for permission to manage or publish videos.</small>
             <div class="two">
               <button id="connect-chat" class="primary" type="button">Connect chat</button>
               <button id="disconnect-chat" type="button">Disconnect chat</button>
             </div>
             <p id="chat-status" role="status">Chat disconnected.</p>
-            <small>The API key is used in memory for polling only. It is not saved by this app. Restrict its Google Cloud API access to YouTube Data API v3.</small>
           </div>
         </section>
 
@@ -247,6 +249,17 @@
         document.querySelector("#chat-status").textContent = update.message || update.status;
       }
 
+      function setYoutubeAuthStatus(update) {
+        const status = document.querySelector("#youtube-auth-status");
+        if (update.configured === false) {
+          status.textContent = "Google OAuth is not configured on the server.";
+          return;
+        }
+        status.textContent = update.message || (update.connected
+          ? "YouTube account connected."
+          : "YouTube account not connected. Choose Connect YouTube account.");
+      }
+
       function renderSettings(value) {
         settings = value;
         const toggleArea = document.querySelector("#effect-toggles");
@@ -329,14 +342,27 @@
 
       document.querySelector("#connect-chat").addEventListener("click", () => {
         socket.emit("chat:start", {
-          apiKey: document.querySelector("#api-key").value.trim(),
           streamUrl: document.querySelector("#stream-url").value.trim(),
         }, (result) => {
           if (!result?.ok) setChatStatus({ status: "error", message: result?.error || "Could not connect chat." });
           else {
-            document.querySelector("#api-key").value = "";
             setChatStatus({ status: "connecting", message: "Connecting to YouTube chat…" });
           }
+        });
+      });
+      document.querySelector("#youtube-connect").addEventListener("click", () => {
+        socket.emit("youtube:authorize", (result) => {
+          if (!result?.ok) {
+            setYoutubeAuthStatus({ configured: true, message: result?.error || "Could not start Google authorization." });
+            return;
+          }
+          localStorage.setItem("live-vfx-stream-url", document.querySelector("#stream-url").value.trim());
+          window.location.assign(result.authorizationUrl);
+        });
+      });
+      document.querySelector("#youtube-disconnect").addEventListener("click", () => {
+        socket.emit("youtube:disconnect", (result) => {
+          if (!result?.ok) setYoutubeAuthStatus({ configured: true, message: result?.error || "Could not disconnect YouTube." });
         });
       });
       document.querySelector("#disconnect-chat").addEventListener("click", () => socket.emit("chat:stop"));
@@ -361,6 +387,7 @@
         if (!state.configured) authMessage.textContent = "Configure APP_PASSWORD in Render environment variables before using the dashboard.";
         else if (authenticated) socket.emit("studio:ready");
       });
+      socket.on("youtube:auth-status", setYoutubeAuthStatus);
       socket.on("settings:updated", renderSettings);
       socket.on("service:overlay-state", (overlay) => {
         document.querySelector("#overlay-title").value = overlay.title || "";
@@ -375,6 +402,28 @@
         document.querySelector("#stream-status").textContent = `Stream status: ${update.status}${update.message ? ` — ${update.message}` : ""}`;
       });
       socket.on("connect_error", () => setChatStatus({ status: "error", message: "Connection to Live VFX failed." }));
+
+      const savedStreamUrl = localStorage.getItem("live-vfx-stream-url");
+      if (savedStreamUrl) document.querySelector("#stream-url").value = savedStreamUrl;
+      document.querySelector("#stream-url").addEventListener("change", (event) => {
+        localStorage.setItem("live-vfx-stream-url", event.target.value.trim());
+      });
+      const oauthResult = new URLSearchParams(location.search).get("youtube");
+      if (oauthResult === "connected") {
+        setChatStatus({ status: "connected", message: "Google authorization complete. You can connect live chat." });
+        history.replaceState(null, "", location.pathname);
+      } else if (oauthResult) {
+        setYoutubeAuthStatus({
+          configured: true,
+          connected: false,
+          message: oauthResult === "cancelled"
+            ? "Google authorization was cancelled."
+            : oauthResult === "state_error"
+              ? "Authorization expired or your dashboard session changed. Start Connect YouTube account again."
+              : "Google authorization did not complete. Check the Render OAuth settings and try again.",
+        });
+        history.replaceState(null, "", location.pathname);
+      }
     </script>
   </body>
 </html>
