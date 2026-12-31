@@ -142,6 +142,28 @@
       let previousFrame = 0;
       let serviceOverlay = { title: "", body: "" };
 
+      const churchEffects = {
+        amen: { text: "shared Amen", emoji: "🙌", color: "#fbbf24" },
+        praise: { text: "shared Praise", emoji: "✨", color: "#fde68a" },
+        prayer: { text: "shared a prayer", emoji: "🕊️", color: "#bfdbfe" },
+        singing: { text: "is singing along", emoji: "🎵", color: "#7dd3fc" },
+        worship: { text: "is worshipping", emoji: "🙌", color: "#fbbf24" },
+        testimony: { text: "shared a testimony", emoji: "💬", color: "#5eead4" },
+        celebration: { text: "is celebrating", emoji: "🎉", color: "#f472b6" },
+        dedication: { text: "celebrates a dedication", emoji: "🕯️", color: "#fde68a" },
+        pastor: { text: "honors the pastor", emoji: "🎙️", color: "#c4b5fd" },
+        preaching: { text: "is listening to the message", emoji: "📖", color: "#93c5fd" },
+        ministering: { text: "is ministering", emoji: "🤝", color: "#86efac" },
+        announcement: { text: "has an announcement", emoji: "📢", color: "#fcd34d" },
+        marriage: { text: "celebrates a marriage", emoji: "💍", color: "#f9a8d4" },
+        wedding: { text: "celebrates a wedding", emoji: "💒", color: "#fbcfe8" },
+        jubilation: { text: "is jubilating", emoji: "🥳", color: "#fdba74" },
+        offering: { text: "gave an offering", emoji: "🧺", color: "#86efac" },
+        donation: { text: "made a donation", emoji: "💛", color: "#fde047" },
+        tongues: { text: "is praying", emoji: "🕊️", color: "#bfdbfe" },
+        newyear: { text: "welcomes the New Year", emoji: "🎆", color: "#fcd34d" },
+      };
+
       function setStatus(message) {
         status.textContent = message;
       }
@@ -172,27 +194,6 @@
 
       function playEffect({ effect, name = "Viewer", superChat = false }) {
         const now = performance.now();
-        const churchEffects = {
-          amen: { text: "shared Amen", emoji: "🙌", color: "#fbbf24" },
-          praise: { text: "shared Praise", emoji: "✨", color: "#fde68a" },
-          prayer: { text: "shared a prayer", emoji: "🕊️", color: "#bfdbfe" },
-          singing: { text: "is singing along", emoji: "🎵", color: "#7dd3fc" },
-          worship: { text: "is worshipping", emoji: "🙌", color: "#fbbf24" },
-          testimony: { text: "shared a testimony", emoji: "💬", color: "#5eead4" },
-          celebration: { text: "is celebrating", emoji: "🎉", color: "#f472b6" },
-          dedication: { text: "celebrates a dedication", emoji: "🕯️", color: "#fde68a" },
-          pastor: { text: "honors the pastor", emoji: "🎙️", color: "#c4b5fd" },
-          preaching: { text: "is listening to the message", emoji: "📖", color: "#93c5fd" },
-          ministering: { text: "is ministering", emoji: "🤝", color: "#86efac" },
-          announcement: { text: "has an announcement", emoji: "📢", color: "#fcd34d" },
-          marriage: { text: "celebrates a marriage", emoji: "💍", color: "#f9a8d4" },
-          wedding: { text: "celebrates a wedding", emoji: "💒", color: "#fbcfe8" },
-          jubilation: { text: "is jubilating", emoji: "🥳", color: "#fdba74" },
-          offering: { text: "gave an offering", emoji: "🧺", color: "#86efac" },
-          donation: { text: "made a donation", emoji: "💛", color: "#fde047" },
-          tongues: { text: "is praying", emoji: "🕊️", color: "#bfdbfe" },
-          newyear: { text: "welcomes the New Year", emoji: "🎆", color: "#fcd34d" },
-        };
         const themed = churchEffects[effect];
         const amount = superChat ? 110 : themed ? 36 : 60;
         const colors = ["#f43f5e", "#facc15", "#22c55e", "#38bdf8", "#c084fc", "#fb923c"];
@@ -253,6 +254,25 @@
         if (particles.length > 600) particles.splice(0, particles.length - 600);
       }
 
+      // Emoji text at a new font size every frame is slow enough to stall the
+      // stream, so draw each emoji once and scale that image instead.
+      const emojiSprites = new Map();
+      function drawEmoji(emoji, size) {
+        let sprite = emojiSprites.get(emoji);
+        if (!sprite) {
+          sprite = document.createElement("canvas");
+          sprite.width = sprite.height = 128;
+          const spriteContext = sprite.getContext("2d");
+          spriteContext.font = "88px sans-serif";
+          spriteContext.textAlign = "center";
+          spriteContext.textBaseline = "middle";
+          spriteContext.fillText(emoji, 64, 68);
+          emojiSprites.set(emoji, sprite);
+        }
+        const width = size * (128 / 88);
+        context.drawImage(sprite, -width / 2, -width / 2, width, width);
+      }
+
       function drawFrame(now) {
         const delta = previousFrame ? Math.min((now - previousFrame) / 1000, 0.05) : 0;
         previousFrame = now;
@@ -285,12 +305,10 @@
           context.globalAlpha = Math.max(0, Math.min(fadeIn, fadeOut));
           if (churchEffects[particle.kind]) {
             const pulse = 1 + Math.sin(particle.age * 5 + particle.sway) * 0.08;
-            context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
-            context.fillText(churchEffects[particle.kind].emoji, 0, 0);
+            drawEmoji(churchEffects[particle.kind].emoji, particle.size * 2.2 * pulse);
           } else if (particle.kind === "hearts") {
             const pulse = 1 + Math.sin(particle.age * 7 + particle.sway) * 0.1;
-            context.font = `${particle.size * 2.2 * pulse}px sans-serif`;
-            context.fillText("💖", 0, 0);
+            drawEmoji("💖", particle.size * 2.2 * pulse);
           } else {
             context.fillStyle = particle.color;
             if (particle.kind === "snow") {
@@ -362,7 +380,22 @@
           context.fillStyle = `rgba(255,255,255,${flashStrength * (1 - (now - (flashUntil - 280)) / 280)})`;
           context.fillRect(0, 0, canvas.width, canvas.height);
         }
-        requestAnimationFrame(drawFrame);
+      }
+
+      function animate(now) {
+        // Schedule first so one bad frame cannot freeze the outgoing video.
+        requestAnimationFrame(animate);
+        drawFrame(now);
+      }
+
+      // Browsers pause requestAnimationFrame in hidden tabs. A worker timer keeps
+      // frames flowing while the dashboard or YouTube Studio tab is in front.
+      function startBackgroundDrawing() {
+        const source = "setInterval(() => postMessage(0), 1000 / 24);";
+        const worker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+        worker.onmessage = () => {
+          if (document.hidden) drawFrame(performance.now());
+        };
       }
 
       function supportedMp4Type() {
@@ -427,6 +460,7 @@
               mimeType,
               videoBitsPerSecond: 1800000,
               audioBitsPerSecond: 96000,
+              videoKeyFrameIntervalDuration: 2000,
             });
           } catch (error) {
             socket.emit("stream:stop");
@@ -554,7 +588,8 @@
         setStatus("This browser does not support camera capture from the studio.");
       } else {
         startCamera();
-        requestAnimationFrame(drawFrame);
+        requestAnimationFrame(animate);
+        startBackgroundDrawing();
       }
     </script>
   </body>

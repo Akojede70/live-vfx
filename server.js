@@ -73,10 +73,10 @@ function videoIdFromUrl(input) {
   } catch {
     return null;
   }
-  if (!["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(url.hostname)) return null;
+  if (!["youtube.com", "www.youtube.com", "m.youtube.com", "studio.youtube.com", "youtu.be"].includes(url.hostname)) return null;
   const videoId = url.hostname === "youtu.be"
     ? url.pathname.slice(1).split("/")[0]
-    : url.searchParams.get("v") || url.pathname.match(/^\/(?:live|shorts|embed)\/([^/]+)/)?.[1];
+    : url.searchParams.get("v") || url.pathname.match(/^\/(?:live|shorts|embed|video)\/([^/]+)/)?.[1];
   return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
 }
 
@@ -582,11 +582,20 @@ io.on("connection", (socket) => {
         "flv",
         destination,
       ],
-      { stdio: ["pipe", "ignore", "ignore"] },
+      { stdio: ["pipe", "ignore", "pipe"] },
     );
 
     const stream = { owner: socket, process: child, stopping: false };
     activeStream = stream;
+
+    // Writing after FFmpeg exits raises EPIPE; unhandled, it would crash the server.
+    child.stdin.on("error", () => {});
+    let ffmpegError = "";
+    child.stderr.on("data", (data) => {
+      const text = data.toString().replaceAll(streamKey, "[stream key]");
+      console.error(`FFmpeg: ${text.trim()}`);
+      ffmpegError = (ffmpegError + text).slice(-300);
+    });
 
     child.once("spawn", () => {
       acknowledge({ ok: true });
@@ -607,7 +616,7 @@ io.on("connection", (socket) => {
       if (!stream.stopping) {
         io.emit("stream:status", {
           status: "error",
-          message: "The FFmpeg relay stopped unexpectedly.",
+          message: `The relay to YouTube stopped. Check the stream key.${ffmpegError ? ` Details: ${ffmpegError.trim()}` : ""}`,
         });
       } else {
         io.emit("stream:status", { status: "offline" });
