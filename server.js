@@ -5,12 +5,30 @@ const { spawn } = require("node:child_process");
 const { randomBytes, timingSafeEqual } = require("node:crypto");
 const { Server } = require("socket.io");
 
+// Local settings live in .env; variables already set (as on Render) take priority.
+try {
+  process.loadEnvFile(path.join(__dirname, ".env"));
+} catch (error) {
+  if (error.code !== "ENOENT") throw error;
+}
+
 const app = express();
 const server = http.createServer(app);
+const port = Number(process.env.PORT) || 3000;
+// Without a password, local runs are open but reachable only from this computer.
+// Production (the Docker image) always requires APP_PASSWORD.
+const localOpenAccess = !process.env.APP_PASSWORD && process.env.NODE_ENV !== "production";
+const localOrigins = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
 const io = new Server(server, {
   maxHttpBufferSize: 5 * 1024 * 1024,
+  // Stop other websites open in the browser from controlling the open local app.
+  allowRequest: (request, callback) => {
+    const { origin, host } = request.headers;
+    const allowed = !localOpenAccess ||
+      (localOrigins.includes(`http://${host}`) && (!origin || localOrigins.includes(origin)));
+    callback(null, allowed);
+  },
 });
-const port = Number(process.env.PORT) || 3000;
 const publicDirectory = path.join(__dirname, "public");
 const appPassword = process.env.APP_PASSWORD || "";
 const googleClientId = process.env.GOOGLE_CLIENT_ID || "";
@@ -41,8 +59,6 @@ let settings = {
     preaching: true,
     ministering: true,
     announcement: true,
-    marriage: true,
-    wedding: true,
     jubilation: true,
     offering: true,
     donation: true,
@@ -57,9 +73,11 @@ let serviceOverlay = { title: "", body: "" };
 let globalEffectAt = 0;
 const viewerEffectAt = new Map();
 const sessions = new Map();
+const localSessionToken = randomBytes(32).toString("hex");
+if (localOpenAccess) sessions.set(localSessionToken, Infinity);
 
 function isAuthorized(socket) {
-  if (!appPassword || !socket.data.sessionToken) return false;
+  if (!socket.data.sessionToken) return false;
   const expiresAt = sessions.get(socket.data.sessionToken);
   if (expiresAt && expiresAt > Date.now()) return true;
   sessions.delete(socket.data.sessionToken);
@@ -274,8 +292,9 @@ function processChatMessage(message) {
   const name = String(author.displayName || "A viewer").slice(0, 60);
   const viewerId = String(author.channelId || name);
   const superChat = snippet.type === "superChatEvent" && Boolean(snippet.superChatDetails);
-  const command = snippet.textMessageDetails?.messageText?.trim().toLowerCase()
-    .match(/^!(confetti|fire|hearts|snow|boom|shake|amen|praise|prayer|singing|worship|testimony|celebration|dedication|pastor|preaching|ministering|announcement|marriage|wedding|jubilation|offering|donation|tongues|newyear)$/)?.[1];
+  const typedCommand = snippet.textMessageDetails?.messageText?.trim().toLowerCase()
+    .match(/^!(confetti|fire|hearts|snow|boom|shake|amen|praise|pray|prayer|singing|worship|testimony|celebration|dedication|pastor|preaching|ministering|announcement|jubilation|offering|donation|tongues|newyear)$/)?.[1];
+  const command = typedCommand === "pray" ? "prayer" : typedCommand;
 
   if (superChat) {
     const effect = command || settings.superChatEffect;
@@ -428,11 +447,13 @@ io.on("connection", (socket) => {
   const sessionToken = socket.handshake.auth?.token;
   if (typeof sessionToken === "string" && sessions.has(sessionToken)) {
     socket.data.sessionToken = sessionToken;
+  } else if (localOpenAccess) {
+    socket.data.sessionToken = localSessionToken;
   }
   socket.emit("auth:state", {
     required: true,
     authenticated: isAuthorized(socket),
-    configured: Boolean(appPassword),
+    configured: Boolean(appPassword) || localOpenAccess,
   });
 
   socket.on("auth:login", (password, acknowledge = () => {}) => {
@@ -441,7 +462,7 @@ io.on("connection", (socket) => {
     if (!appPassword || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       acknowledge({
         ok: false,
-        error: appPassword ? "Incorrect dashboard password." : "Set APP_PASSWORD in Render environment variables first.",
+        error: appPassword ? "Incorrect dashboard password." : "APP_PASSWORD is not set on the server. Add it in Render, or in the .env file when running locally, then restart.",
       });
       return;
     }
@@ -662,7 +683,8 @@ io.on("connection", (socket) => {
   });
 });
 
-server.listen(port, "0.0.0.0", () => {
+server.listen(port, localOpenAccess ? "127.0.0.1" : "0.0.0.0", () => {
   console.log(`Live VFX listening on port ${port}`);
-  if (!appPassword) console.warn("APP_PASSWORD is unset; dashboard and stream controls are disabled.");
+  if (localOpenAccess) console.log("No password set: open to this computer only.");
+  else if (!appPassword) console.warn("APP_PASSWORD is unset; dashboard and stream controls are disabled.");
 });

@@ -74,9 +74,9 @@ also show an unverified-app warning until the OAuth app is reviewed.
    Connect the channel's Google account, then connect chat using the active
    stream URL.
 4. Viewers can type `!confetti`, `!fire`, `!hearts`, `!snow`, `!boom`,
-   `!shake`, `!amen`, `!praise`, `!prayer`, `!singing`, `!worship`,
+   `!shake`, `!amen`, `!praise`, `!prayer` (or `!pray`), `!singing`, `!worship`,
    `!testimony`, `!celebration`, `!dedication`, `!pastor`, `!preaching`,
-   `!ministering`, `!announcement`, `!marriage`, `!wedding`, `!jubilation`,
+   `!ministering`, `!announcement`, `!jubilation`,
    `!offering`, `!donation`, `!tongues`, or `!newyear`. Each command displays
    an animated themed visual and a short viewer banner; the dashboard controls
    which commands are enabled and sets global/per-viewer cooldowns. Super Chats
@@ -95,8 +95,13 @@ Requires Node.js 22+ and FFmpeg.
 
 ```sh
 npm install
-APP_PASSWORD='choose-a-local-password' npm start
+npm start
 ```
+
+Local runs need no password and accept connections from this computer only. To
+require one, create a `.env` file next to `server.js` containing
+`APP_PASSWORD=choose-a-local-password`. Git ignores this file. The deployed
+Docker image always requires `APP_PASSWORD`.
 
 Open `http://localhost:3000/studio` and `/dashboard`. Camera access on devices
 requires HTTPS, so local HTTP testing is generally limited to `localhost`.
