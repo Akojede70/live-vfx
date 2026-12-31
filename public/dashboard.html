@@ -60,6 +60,34 @@
       #activity li { padding: 9px 11px; background: #0f172a; border-radius: 8px; overflow-wrap: anywhere; }
       [hidden] { display: none !important; }
       @media (max-width: 520px) { header { align-items: flex-start; flex-direction: column; } }
+      .password-field { position: relative; display: block; }
+      .password-field input { padding-right: 54px; }
+      .password-field input::-ms-reveal { display: none; }
+      .show-password {
+        position: absolute;
+        inset: 0 0 0 auto;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        min-height: 0;
+        padding: 0;
+        color: #cbd5e1;
+        background: transparent;
+      }
+      .show-password .slash { display: none; }
+      .show-password[aria-pressed="true"] .slash { display: inline; }
+      .page-link {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 9px 16px;
+        color: white;
+        background: #2563eb;
+        border-radius: 8px;
+        font-weight: 700;
+        text-decoration: none;
+      }
     </style>
   </head>
   <body>
@@ -68,7 +96,7 @@
         <h1>Live VFX Dashboard</h1>
         <p>Manage chat effects while the studio stays open on your phone.</p>
       </div>
-      <a href="/studio">Open Studio</a>
+      <a class="page-link" href="/studio" target="_blank" rel="noopener">Open Studio</a>
     </header>
 
     <main>
@@ -76,7 +104,16 @@
         <h2>Unlock dashboard</h2>
         <div class="two">
           <label>APP_PASSWORD
-            <input id="app-password" type="password" autocomplete="current-password">
+            <span class="password-field">
+              <input id="app-password" type="password" autocomplete="current-password" aria-label="APP_PASSWORD">
+              <button id="show-password" class="show-password" type="button" aria-label="Show password" aria-pressed="false" title="Show password">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path class="slash" d="M4 4l16 16"></path>
+                </svg>
+              </button>
+            </span>
           </label>
           <button id="login" class="primary" type="button">Unlock</button>
         </div>
@@ -116,7 +153,7 @@
                 <button type="button" data-test="confetti">🎉 Confetti</button>
                 <button type="button" data-test="fire">🔥 Fire</button>
                 <button type="button" data-test="hearts">💖 Hearts</button>
-                <button type="button" data-test="snow">❄️ Snow</button>
+                <button type="button" data-test="snow">🌨️ Snow</button>
                 <button type="button" data-test="boom">💥 Explosion</button>
                 <button type="button" data-test="shake">📳 Shake</button>
               </div>
@@ -124,22 +161,22 @@
             <div class="test-group">
               <h3>Worship and prayer</h3>
               <div class="effects">
-                <button type="button" data-test="amen">🙌 Amen</button>
+                <button type="button" data-test="amen">🙏🏽 Amen</button>
                 <button type="button" data-test="praise">✨ Praise</button>
                 <button type="button" data-test="prayer">🕊️ Prayer</button>
                 <button type="button" data-test="singing">🎵 Singing</button>
                 <button type="button" data-test="worship">🙌 Worship</button>
-                <button type="button" data-test="tongues">🕊️ Prayer (Tongues)</button>
+                <button type="button" data-test="tongues">🗣️ Prayer (Tongues)</button>
               </div>
             </div>
             <div class="test-group">
               <h3>Service and ministry</h3>
               <div class="effects">
-                <button type="button" data-test="testimony">💬 Testimony</button>
-                <button type="button" data-test="dedication">🕯️ Dedication</button>
-                <button type="button" data-test="pastor">🎙️ Pastor</button>
-                <button type="button" data-test="preaching">📖 Preaching</button>
-                <button type="button" data-test="ministering">🤝 Ministering</button>
+                <button type="button" data-test="testimony">🙌🏽 Testimony</button>
+                <button type="button" data-test="dedication">Dedication</button>
+                <button type="button" data-test="pastor">🎙️ Teaching</button>
+                <button type="button" data-test="preaching">Preaching</button>
+                <button type="button" data-test="ministering">Ministering</button>
                 <button type="button" data-test="announcement">📢 Announcement</button>
               </div>
             </div>
@@ -147,11 +184,9 @@
               <h3>Celebrations and community</h3>
               <div class="effects">
                 <button type="button" data-test="celebration">🎉 Celebration</button>
-                <button type="button" data-test="marriage">💍 Marriage</button>
-                <button type="button" data-test="wedding">💒 Wedding</button>
                 <button type="button" data-test="jubilation">🥳 Jubilation</button>
-                <button type="button" data-test="offering">🧺 Offering</button>
-                <button type="button" data-test="donation">💛 Donation</button>
+                <button type="button" data-test="offering">Offering</button>
+                <button type="button" data-test="donation">Donation</button>
                 <button type="button" data-test="newyear">🎆 New Year</button>
               </div>
             </div>
@@ -200,7 +235,7 @@
               </select>
             </label>
           </div>
-          <p>Viewers can use the matching command, for example <code>!singing</code>, <code>!testimony</code>, <code>!wedding</code>, <code>!offering</code>, or <code>!newyear</code>. Other commands: <code>!confetti</code>, <code>!fire</code>, <code>!hearts</code>, <code>!snow</code>, <code>!boom</code>, <code>!shake</code>, <code>!amen</code>, <code>!praise</code>, <code>!prayer</code>, <code>!worship</code>, <code>!celebration</code>, <code>!dedication</code>, <code>!pastor</code>, <code>!preaching</code>, <code>!ministering</code>, <code>!announcement</code>, <code>!marriage</code>, <code>!jubilation</code>, <code>!donation</code>, and <code>!tongues</code>. Super Chats bypass cooldowns.</p>
+          <p>Viewers can use the matching command, for example <code>!singing</code>, <code>!testimony</code>, <code>!offering</code>, or <code>!newyear</code>. Other commands: <code>!confetti</code>, <code>!fire</code>, <code>!hearts</code>, <code>!snow</code>, <code>!boom</code>, <code>!shake</code>, <code>!amen</code>, <code>!praise</code>, <code>!prayer</code> (or <code>!pray</code>), <code>!worship</code>, <code>!celebration</code>, <code>!dedication</code>, <code>!pastor</code>, <code>!preaching</code>, <code>!ministering</code>, <code>!announcement</code>, <code>!jubilation</code>, <code>!donation</code>, and <code>!tongues</code>. Super Chats bypass cooldowns.</p>
           <small>These commands trigger visual acknowledgments only. They do not interpret audio or collect/process offerings or donations.</small>
         </section>
 
@@ -217,27 +252,25 @@
         confetti: "🎉 Confetti",
         fire: "🔥 Fire",
         hearts: "💖 Hearts",
-        snow: "❄️ Snow",
+        snow: "🌨️ Snow",
         boom: "💥 Explosion",
         shake: "📳 Shake",
-        amen: "🙌 Amen",
+        amen: "🙏🏽 Amen",
         praise: "✨ Praise",
         prayer: "🕊️ Prayer",
         singing: "🎵 Singing",
         worship: "🙌 Worship",
-        testimony: "💬 Testimony",
+        testimony: "🙌🏽 Testimony",
         celebration: "🎉 Celebration",
-        dedication: "🕯️ Dedication",
-        pastor: "🎙️ Pastor",
-        preaching: "📖 Preaching",
-        ministering: "🤝 Ministering",
+        dedication: "Dedication",
+        pastor: "🎙️ Teaching",
+        preaching: "Preaching",
+        ministering: "Ministering",
         announcement: "📢 Announcement",
-        marriage: "💍 Marriage",
-        wedding: "💒 Wedding",
         jubilation: "🥳 Jubilation",
-        offering: "🧺 Offering",
-        donation: "💛 Donation",
-        tongues: "🕊️ Prayer (Tongues)",
+        offering: "Offering",
+        donation: "Donation",
+        tongues: "🗣️ Prayer (Tongues)",
         newyear: "🎆 New Year",
       };
       const authPanel = document.querySelector("#auth");
@@ -268,6 +301,7 @@
         const toggleArea = document.querySelector("#effect-toggles");
         toggleArea.replaceChildren();
         for (const [effect, enabled] of Object.entries(value.enabled)) {
+          if (!effectNames[effect]) continue;
           const label = document.createElement("label");
           label.className = "effect";
           const checkbox = document.createElement("input");
@@ -330,6 +364,15 @@
         });
       }
 
+      document.querySelector("#show-password").addEventListener("click", (event) => {
+        const input = document.querySelector("#app-password");
+        const button = event.currentTarget;
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        button.setAttribute("aria-pressed", String(show));
+        button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+        button.title = show ? "Hide password" : "Show password";
+      });
       document.querySelector("#login").addEventListener("click", () => {
         socket.emit("auth:login", document.querySelector("#app-password").value, (result) => {
           if (!result?.ok) {
@@ -400,7 +443,7 @@
         authenticated = state.authenticated;
         authPanel.hidden = authenticated;
         dashboard.hidden = !authenticated;
-        if (!state.configured) authMessage.textContent = "Configure APP_PASSWORD in Render environment variables before using the dashboard.";
+        if (!state.configured) authMessage.textContent = "APP_PASSWORD is not set on the server. Add it in Render, or in the .env file when running locally, then restart.";
         else if (authenticated) socket.emit("studio:ready");
       });
       socket.on("youtube:auth-status", setYoutubeAuthStatus);
